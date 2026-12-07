@@ -1,0 +1,18 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "com.brokersocket/mcp",
+  "title": "Brokersocket",
+  "description": "Read and trade MetaTrader 5 accounts hosted by Brokersocket, and set up TradingView alert hooks.",
+  "version": "1.0.0",
+  "websiteUrl": "https://docs.brokersocket.com/mcp",
+  "repository": {
+    "url": "https://github.com/brokersocket/brokersocket-mcp",
+    "source": "github"
+  },
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://mcp.brokersocket.com/mcp"
+    }
+  ]
+}
