@@ -1,7 +1,7 @@
 blank_issues_enabled: true
 contact_links:
   - name: Account, billing or trading questions
-    url: mailto:hello@brokersocket.com
+    url: mailto:support@brokersocket.com
     about: Questions about your Brokersocket account go to support, not to this repository.
   - name: MCP server documentation
     url: https://docs.brokersocket.com/mcp

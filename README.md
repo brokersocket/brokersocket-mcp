@@ -1,8 +1,8 @@
 # Brokersocket MCP server
 
-Connect AI apps to MetaTrader 5 accounts hosted by Brokersocket. Read and trade your accounts, and set up
-TradingView alert hooks, from Claude, ChatGPT, Claude Code, Cursor or any other app that speaks the Model
-Context Protocol (MCP).
+Connect AI apps to MetaTrader 4 and MetaTrader 5 accounts hosted by Brokersocket. Read and trade your
+accounts, and set up TradingView alert hooks on MT5 accounts, from Claude, ChatGPT, Claude Code, Cursor or
+any other app that speaks the Model Context Protocol (MCP).
 
 ```text
 https://mcp.brokersocket.com/mcp
@@ -173,9 +173,9 @@ Needs `read` in the workspace of the account or hook, unless it says otherwise.
 | Tool | Scope | Marked | What it does |
 | --- | --- | --- | --- |
 | `list_workspaces` | none | read-only | The connection's workspaces: slug, name, your role and the scopes it has there now. |
-| `list_accounts` | read | read-only | MT5 accounts across the workspaces the connection can read, or one: id, workspace, login, server, status and host region and location. |
+| `list_accounts` | read | read-only | MT5 and MT4 accounts across the workspaces the connection can read, or one: id, workspace, login, server, `platform` (`mt5` or `mt4`), status and host region and location. |
 | `get_account_status` | read | read-only | One account's record, and what its engine reports now (`live`: `null` when the host can't be reached). |
-| `get_account` | read | read-only | `GET /v1/accounts/{account}`: balance, equity, margin. |
+| `get_account` | read | read-only | `GET /v1/accounts/{account}`: `platform` (`mt5` or `mt4`), balance, equity, margin. |
 | `list_positions` | read | read-only | `GET .../positions` |
 | `list_pending_orders` | read | read-only | `GET .../orders` |
 | `list_history_deals` | read | read-only | `GET .../history/deals`, from and to in broker server seconds. |
@@ -193,7 +193,7 @@ Needs `read` in the workspace of the account or hook, unless it says otherwise.
 | `list_symbol_maps` | read | read-only | The account's TradingView symbol mappings. |
 | `list_broker_symbols` | read | read-only | The broker's symbols on the account; with `names` (comma-separated), their specifications and default pip sizes. |
 | `list_owned` | read | read-only | What the account's hooks own on it: positions, orders, lanes and managed stops. |
-| `connect_account_link` | read | read-only | A dashboard link that opens the connect dialog for the workspace, prefilled. Accounts are connected there: the MT5 password never goes through the app. |
+| `connect_account_link` | read | read-only | A dashboard link that opens the connect dialog for the workspace, prefilled. Accounts are connected there: the MetaTrader password never goes through the app. |
 | `build_alert_message` | none | read-only | The JSON message for a TradingView alert, as the dashboard's builder writes it, with problems and warnings. |
 
 ### Trade
@@ -203,9 +203,13 @@ call's path values and body fields as arguments, named as on its REST page, plus
 `modify_order`, `cancel_order`, `set_position_levels`, `close_position`, `close_by`, `close_all_positions`
 and `resend_alert` also take a required `idempotency_key`: your own key for the request.
 
+The trading tools work on MT5 and MT4 accounts, except `check_order`. On MT4, a trade's result also carries
+`mt4_error`, `mt4_error_text` and `remainder_ticket` (the new ticket a partial close leaves), and
+`type_filling` is ignored. Stop-limit orders are MT5 only.
+
 | Tool | Scope | Marked | What it does |
 | --- | --- | --- | --- |
-| `check_order` | trade | read-only | `POST .../orders/check`: MT5's dry run. Sends nothing to the trade server, so it's safe to repeat. |
+| `check_order` | trade | read-only | MT5 only for now: MT4 accounts answer `422 not_supported_on_mt4`. `POST .../orders/check`: MT5's dry run. Sends nothing to the trade server, so it's safe to repeat. |
 | `place_order` | trade | destructive | `POST .../orders` |
 | `modify_order` | trade | destructive | `PATCH .../orders/{order}` |
 | `cancel_order` | trade | destructive | `DELETE .../orders/{order}` |
@@ -226,14 +230,14 @@ Needs `manage` in the account's or hook's workspace (`create_hook`: the workspac
 | `start_account` | manage | changes | Starts the account's terminal. |
 | `stop_account` | manage | destructive | Stops the terminal: Brokersocket sends nothing to the account until it is started. Positions, pending orders and their stops stay at the broker as they are; to close them, use the kill switch first. |
 | `restart_account` | manage | changes | Restarts the terminal. |
-| `create_hook` | manage | changes | Makes a TradingView hook in the workspace. Every target must be an account of that workspace. Answers the hook and, once applied, its `url`. |
+| `create_hook` | manage | changes | MT5 only for now. Makes a TradingView hook in the workspace. Every target must be an MT5 account of that workspace: hooks don't trade MT4 yet. Answers the hook and, once applied, its `url`. |
 | `update_hook` | manage | changes | The hook's own settings: name, age limit, TradingView addresses only, quota and email digests. |
 | `pause_hook` | manage | changes | Alerts are recorded, not acted on. `status` is `pausing` until the hook and every engine have it, then `paused`. |
 | `resume_hook` | manage | changes | New alerts trade again. |
 | `delete_hook` | manage | destructive | Deletes the hook. Owned positions and managed stops stay until they close (`list_owned`). |
 | `rotate_hook_url` | manage | destructive | A new secret: the old URL stops once the hook has it. Answers the new `url` once applied. |
 | `get_new_hook_url` | manage | read-only | The hook's URL, only if this connection made its current secret in the last 15 minutes. `superseded`: don't rotate again. `expired`: the user reveals it in the dashboard. |
-| `add_hook_target` | manage | changes | Adds a target account of the hook's workspace, with its sizing and settings. |
+| `add_hook_target` | manage | changes | MT5 only for now. Adds a target account (an MT5 account of the hook's workspace), with its sizing and settings. |
 | `update_hook_target` | manage | changes | Changes a target's short name, enabled flag or settings. |
 | `remove_hook_target` | manage | destructive | Removes a target account from the hook. |
 | `test_hook` | manage | read-only | A dry run of a message on the hook's targets, checked and sized by each engine as for real; it never trades. The message is sent as written: give real values, not `{{placeholders}}`. |
@@ -263,7 +267,7 @@ connection too.
 
 | | Instead |
 | --- | --- |
-| Connecting an account, or changing its MetaTrader 5 password | `connect_account_link` gives you a link to the dashboard's connect dialog, filled in. The password never goes through the app. |
+| Connecting an account, or changing its MetaTrader password | `connect_account_link` gives you a link to the dashboard's connect dialog, filled in. The password never goes through the app. |
 | Removing an account | The dashboard |
 | Revealing a hook's URL again | The dashboard (it asks for your password), or `rotate_hook_url` for a new one |
 | Settling a request whose outcome is unknown | The dashboard |
@@ -305,7 +309,7 @@ The full list, including how to handle a failed token request:
 
 ## Support
 
-Questions about your account, or the server itself: [hello@brokersocket.com](mailto:hello@brokersocket.com).
+Questions about your account, or the server itself: [support@brokersocket.com](mailto:support@brokersocket.com).
 Problems with these setup steps or the registry entry: open an issue in this repository.
 
 ## Licence
