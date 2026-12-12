@@ -1,0 +1,29 @@
+{
+  "servers": [
+    {
+      "server": {
+        "name": "com.example/mcp",
+        "description": "First release.",
+        "version": "1.0.0",
+        "remotes": [{ "type": "streamable-http", "url": "https://mcp.example.com/mcp" }]
+      }
+    },
+    {
+      "server": {
+        "name": "com.example/mcp",
+        "description": "Second release.",
+        "version": "1.0.1",
+        "remotes": [{ "type": "streamable-http", "url": "https://mcp.example.com/mcp" }]
+      }
+    },
+    {
+      "server": {
+        "name": "com.example/other",
+        "description": "Another server the search also found.",
+        "version": "9.0.0",
+        "remotes": [{ "type": "streamable-http", "url": "https://other.example.com/mcp" }]
+      }
+    }
+  ],
+  "metadata": { "count": 3 }
+}
