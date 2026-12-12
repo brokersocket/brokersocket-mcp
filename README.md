@@ -1,8 +1,8 @@
 # Brokersocket MCP server
 
-Connect AI apps to MetaTrader 4 and MetaTrader 5 accounts hosted by Brokersocket. Read and trade your
-accounts, and set up TradingView alert hooks on MT5 accounts, from Claude, ChatGPT, Claude Code, Cursor or
-any other app that speaks the Model Context Protocol (MCP).
+Connect AI apps to MetaTrader 5, MetaTrader 4 and cTrader accounts hosted by Brokersocket. Read and trade
+your accounts, and set up TradingView hooks, webhooks and Trade copiers, from Claude, ChatGPT, Claude Code,
+Cursor or any other app that speaks the Model Context Protocol (MCP).
 
 ```text
 https://mcp.brokersocket.com/mcp
@@ -10,7 +10,7 @@ https://mcp.brokersocket.com/mcp
 
 The server is hosted by Brokersocket: there is nothing to install or run. It's a remote server (Streamable
 HTTP), so it works from apps on the web as well as desktop and command line apps, and your computer can be
-off. The server answers on that URL and on `https://mcp.brokersocket.com/` alike. This repository holds its
+off. The server answers on that URL and on `https://mcp.brokersocket.com` alike. This repository holds its
 entry for the [MCP Registry](https://registry.modelcontextprotocol.io) ([`server.json`](server.json)) and the
 setup steps below.
 
@@ -23,12 +23,13 @@ Full documentation: [MCP server](https://docs.brokersocket.com/mcp),
 - **Sign in with OAuth, no API key.** You add the URL to your app, sign in to Brokersocket in your browser,
   and tick what the app may do in each workspace. Nothing to paste.
 - **One tool, one call.** The trading tools are the [REST API](https://docs.brokersocket.com/api/place-an-order),
-  one tool per call; the account and hook tools do what the dashboard does. A trading tool sends exactly one
-  REST request with your arguments as they are: nothing is adjusted, split, retried or confirmed on the way,
-  and Brokersocket sets no risk limits of its own.
-- **The answer is the REST answer**: its status, its `Retry-After` and its body. The account and hook tools
-  answer with the dashboard's status and body in the same shape. A `2xx` never means filled: the body's
-  `state` says what happened.
+  one tool per call. The account, hook and webhook tools do what the dashboard does, and the copier tools are
+  the [copier API](https://docs.brokersocket.com/trade-copier#api). A trading tool sends exactly one REST
+  request with your arguments as they are: nothing is adjusted, split, retried or confirmed on the way, and
+  Brokersocket sets no risk limits of its own.
+- **The answer is the REST answer**: its status, its `Retry-After` and its body. The account, hook, webhook
+  and copier tools answer with the dashboard's (or the copier API's) status and body in the same shape. A
+  `2xx` never means filled: the body's `state` says what happened.
 - **Trades are safe to retry with the same `idempotency_key`**, by the same rules as the REST API's
   `Idempotency-Key`. Choose a new key for each trade you mean to make. Sent again with the same key, a
   trade returns the first request instead of trading twice. A `202` (`pending` or `unknown`) is never
@@ -40,7 +41,8 @@ Full documentation: [MCP server](https://docs.brokersocket.com/mcp),
 > [!WARNING]
 > Brokersocket doesn't ask you to confirm a trade. Tools that change things are marked so, and your app
 > decides whether to ask you first. Accounts may be live: check your app's permission settings before
-> you let it trade.
+> you let it trade. The dashboard asks you to confirm it's you before you make a copier, add a Follower or
+> lift a copier's kill switch; the tools don't.
 
 ## Connect an app
 
@@ -142,74 +144,114 @@ workspaces it may use and what it may do in each:
 
 | Scope | Lets the app, in that workspace | Who can allow it |
 | --- | --- | --- |
-| **Read** | Read accounts, positions, orders, history, prices, bars, hooks and alerts. Build alert messages and give you dashboard links. | Owners, admins and members |
-| **Trade** | Place, change and close trades on every account in the workspace, which may be live, including closing all positions at once. Engage and lift the kill switch. Resend a TradingView alert. | Owners and admins |
-| **Manage** | Start, stop and restart accounts. Set up TradingView hooks, which trade when alerts arrive, and their symbol mappings. | Owners and admins |
+| **Read** | Read accounts, positions, orders, history, prices, hooks and alerts, webhooks and their deliveries, and Trade copiers with their symbols, Copy traces and Scorecards. Build alert messages and give you dashboard links. | Owners, admins and members |
+| **Trade** | Place, change and close trades on every account in the workspace, which may be live. Engage and lift the kill switch, and a Trade copier's kill switch, which closes its copied positions. Resend a TradingView alert. Run the sandbox copier's quick tests. | Owners and admins |
+| **Manage** | Start, stop and restart accounts. Set up TradingView hooks, which trade when alerts arrive, and their symbol mappings. Set up Trade copiers, which copy one account's trades to others, their Followers and their symbol mappings. Set up webhooks, and test, replay and retry their deliveries. | Owners and admins |
 
 - Ticking trade or manage ticks read in that row; unticking read clears the row.
 - In a workspace where you're a member, trade and manage are greyed out.
+- Nothing is ticked to start with, unless the app already has a connection: then its current ticks are
+  shown, and connecting replaces it. Anything you untick loses access.
 - One connection covers up to 20 workspaces. Workspaces you make later aren't added: connect again to
   add one.
-- Connecting again replaces the app's current connection: anything you untick loses access.
 
-Then choose **Allow**. A call the connection can't make is refused with the workspace and scope it needs:
-connect again from the app and tick that box.
-
-Every tool, the scope it needs and what it calls: [MCP tools](https://docs.brokersocket.com/mcp-tools).
+Then choose **Allow**. The app sees every tool your best role across its workspaces allows, whatever you
+ticked: someone who is only ever a member sees the read tools. A call the connection can't make is refused
+with the workspace and scope it needs: connect again from the app and tick that box.
 
 ## The tools
 
+The server has **84 tools**: 21 trading tools (the REST API, one to one), 62 account, hook, webhook and
+copier tools, and the alert message builder. Every tool, what it takes and what it calls:
+[MCP tools](https://docs.brokersocket.com/mcp-tools).
+
 Every tool answers the same shape, as structured content and as the same JSON in text:
 `{ "status": 202, "retry_after": null, "body": { "request": "req_...", "state": "pending" } }`.
-`status` is the REST (or dashboard) status, `retry_after` is the REST answer's `Retry-After` in seconds or
-`null`, and `body` is the answer body as it is. A `4xx` or `5xx` status is a tool error. Each tool is
-marked **read-only** (changes nothing), **changes** (changes setup without trading) or **destructive**
-(can close, cancel, stop or send live trades).
+`status` is the REST (or dashboard, or copier API) status, `retry_after` is the REST answer's `Retry-After`
+in seconds or `null` (always `null` outside the trading tools), and `body` is the answer body as it is. A
+`4xx` or `5xx` status is a tool error.
 
-### Read
+Each tool is marked **read-only** (changes nothing), **changes** (changes setup without trading) or
+**destructive** (can close, cancel, stop or send live trades). Scope `none` means the tool works with any
+connection.
 
-Needs `read` in the workspace of the account or hook, unless it says otherwise.
+Accounts (`acc_...`), hooks (`hk_...`), webhooks (`wh_...`) and copiers (`cp_...`) are named by their own
+id, and a call acts in the workspace they belong to. `create_hook`, `create_webhook`, `create_copier`,
+`launch_sandbox_copier`, `preview_copier` and `connect_account_link` name a workspace by its slug, as
+`list_workspaces` shows it, and the scope is needed there. `list_accounts`, `list_hooks`, `list_webhooks`
+and `list_copiers` cover every workspace where the connection has read, or the one `workspace` slug you
+pass.
+
+### Platforms
+
+Every tool works with MT5, MT4 and cTrader accounts, except these, which answer `422` on the others before
+anything is sent:
+
+| Tool | Platforms | On the others |
+| --- | --- | --- |
+| `check_order` | MT5 | `not_supported_on_mt4`, `not_supported_on_ctrader`: MT4 and cTrader have no order check. |
+| `close_by` | MT5, MT4 | `not_supported_on_ctrader`: close each position instead. |
+
+Some fields differ by platform, as over REST: stop-limit orders and `type_time` `day` are MT5 only, MT4
+ignores `type_filling`, and cTrader fills market orders `ioc` only. An MT4 trade's result also carries
+`mt4_error`, `mt4_error_text` and `remainder_ticket` (the new ticket a partial close leaves), and a cTrader
+one `ctrader_error` and `ctrader_error_text`. Details: [MT4 accounts](https://docs.brokersocket.com/mt4) and
+[cTrader accounts](https://docs.brokersocket.com/ctrader). TradingView hooks and Trade copiers work with all
+three, in any mix.
+
+### Read tools
+
+Need `read` in the workspace of the account, hook, webhook or copier, unless the scope says otherwise.
 
 | Tool | Scope | Marked | What it does |
 | --- | --- | --- | --- |
 | `list_workspaces` | none | read-only | The connection's workspaces: slug, name, your role and the scopes it has there now. |
-| `list_accounts` | read | read-only | MT5 and MT4 accounts across the workspaces the connection can read, or one: id, workspace, login, server, `platform` (`mt5` or `mt4`), status and host region and location. |
-| `get_account_status` | read | read-only | One account's record, and what its engine reports now (`live`: `null` when the host can't be reached). |
-| `get_account` | read | read-only | `GET /v1/accounts/{account}`: `platform` (`mt5` or `mt4`), balance, equity, margin. |
+| `list_accounts` | read | read-only | MT5, MT4 and cTrader accounts: id, workspace slug, login, server, platform, status and host location (cTrader accounts also say `live` or `demo`). |
+| `get_account_status` | read | read-only | The account's record, and what its engine reports now (`live`: `null` when the host can't be reached). |
+| `get_account` | read | read-only | `GET /v1/accounts/{account}`: balance, equity, margin. |
 | `list_positions` | read | read-only | `GET .../positions` |
 | `list_pending_orders` | read | read-only | `GET .../orders` |
-| `list_history_deals` | read | read-only | `GET .../history/deals`, from and to in broker server seconds. |
-| `list_history_orders` | read | read-only | `GET .../history/orders`, from and to in broker server seconds. |
+| `list_history_deals` | read | read-only | `GET .../history/deals`, `from` and `to` in broker server seconds. |
+| `list_history_orders` | read | read-only | `GET .../history/orders`, `from` and `to` in broker server seconds. |
 | `list_symbols` | read | read-only | `GET .../symbols` |
 | `get_symbol` | read | read-only | `GET .../symbols/{symbol}` |
 | `get_tick` | read | read-only | `GET .../symbols/{symbol}/tick` |
-| `get_bars` | read | read-only | `GET .../symbols/{symbol}/bars`: bars by `timeframe` (such as `H1`), with optional `count`, `from` and `to`. |
+| `get_bars` | read | read-only | `GET .../symbols/{symbol}/bars`: price bars by `timeframe`, oldest first. `503 history_syncing`: call again after `retry_after`. |
 | `get_request` | read | read-only | `GET .../requests/{request}`: a trade request and how it ended. |
 | `get_kill_switch` | read | read-only | `GET .../kill-switch` |
-| `list_hooks` | read | read-only | TradingView hooks across the workspaces the connection can read, or one: status, applied, revision and targets. The URL is masked. |
+| `list_hooks` | read | read-only | TradingView hooks, with status, applied, revision and targets. The URL is masked. |
 | `get_hook` | read | read-only | One hook, URL masked. |
-| `list_hook_alerts` | read | read-only | A hook's alert log, newest first, a page at a time: pass the answer's `next` as `before` for the next page. |
+| `list_hook_alerts` | read | read-only | The hook's alert log, newest first, up to 100 a page. Pass the answer's `next` as `before` for the next page. |
 | `get_hook_alert` | read | read-only | One alert, its outcome on each target account and each engine's trace. |
 | `list_symbol_maps` | read | read-only | The account's TradingView symbol mappings. |
 | `list_broker_symbols` | read | read-only | The broker's symbols on the account; with `names` (comma-separated), their specifications and default pip sizes. |
 | `list_owned` | read | read-only | What the account's hooks own on it: positions, orders, lanes and managed stops. |
-| `connect_account_link` | read | read-only | A dashboard link that opens the connect dialog for the workspace, prefilled. Accounts are connected there: the MetaTrader password never goes through the app. |
+| `list_webhooks` | read | read-only | Webhooks: name, URL, event patterns, accounts, status and health. Answers `secret_hint`, never the secret. |
+| `get_webhook` | read | read-only | One webhook, with the events it covers, its rotation, health and delivery counts. |
+| `list_webhook_deliveries` | read | read-only | The webhook's deliveries, newest first, up to 100 a page. Pass the answer's `next` as `before` for the next page. |
+| `get_webhook_delivery` | read | read-only | One delivery: the payload sent, the headers, and each attempt's answer. |
+| `list_copiers` | read | read-only | Trade copiers: Master, Followers, status, kill switch, symbol counts and the last 24 hours' copies. |
+| `get_copier` | read | read-only | One copier, with each Follower's id, settings, status and symbol counts, and whether every host has its latest change (`applied`). |
+| `preview_copier` | read | read-only | What a 1.00 lot trade on the `master` account would be on the `follower` account, symbol by symbol, with this sizing. Stores nothing. |
+| `get_copier_status` | read | read-only | What the copier's hosts report now: positions, balances, each Follower's status and the symbols it holds back. |
+| `get_copier_follower_symbols` | read | read-only | The Follower's symbol mappings, which are confirmed, and both sides' specifications. |
+| `list_copier_traces` | read | read-only | The Copy trace, newest first, up to 100 a page. Pass the answer's `next` as `cursor` for the next page. |
+| `get_copier_trace` | read | read-only | One trace, with its latency steps. |
+| `get_copier_scorecard` | read | read-only | Delay, fill rate, slippage and drawdown over 1 to 90 days (7 by default), for every Follower or one. |
+| `connect_account_link` | read | read-only | A dashboard link that opens the connect dialog for the workspace, filled in. The account is connected there: the password never goes through the app. |
 | `build_alert_message` | none | read-only | The JSON message for a TradingView alert, as the dashboard's builder writes it, with problems and warnings. |
 
-### Trade
+### Trade tools
 
-Needs `trade` in the account's workspace, or for `resend_alert` the hook's. A trade tool takes the REST
-call's path values and body fields as arguments, named as on its REST page, plus `account`. `place_order`,
-`modify_order`, `cancel_order`, `set_position_levels`, `close_position`, `close_by`, `close_all_positions`
-and `resend_alert` also take a required `idempotency_key`: your own key for the request.
-
-The trading tools work on MT5 and MT4 accounts, except `check_order`. On MT4, a trade's result also carries
-`mt4_error`, `mt4_error_text` and `remainder_ticket` (the new ticket a partial close leaves), and
-`type_filling` is ignored. Stop-limit orders are MT5 only.
+Need `trade` in the account's workspace (for `resend_alert` the hook's, and for the copier tools the
+copier's). A trading tool takes the REST call's path values and body fields as arguments, named as on its
+REST page, plus `account`. `place_order`, `modify_order`, `cancel_order`, `set_position_levels`,
+`close_position`, `close_by`, `close_all_positions` and `resend_alert` also take a required
+`idempotency_key`: your own key for the request.
 
 | Tool | Scope | Marked | What it does |
 | --- | --- | --- | --- |
-| `check_order` | trade | read-only | MT5 only for now: MT4 accounts answer `422 not_supported_on_mt4`. `POST .../orders/check`: MT5's dry run. Sends nothing to the trade server, so it's safe to repeat. |
+| `check_order` | trade | read-only | `POST .../orders/check`: MT5's dry run. Sends nothing to the trade server, so it's safe to repeat. |
 | `place_order` | trade | destructive | `POST .../orders` |
 | `modify_order` | trade | destructive | `PATCH .../orders/{order}` |
 | `cancel_order` | trade | destructive | `DELETE .../orders/{order}` |
@@ -219,59 +261,96 @@ The trading tools work on MT5 and MT4 accounts, except `check_order`. On MT4, a 
 | `close_all_positions` | trade | destructive | `POST .../positions/close-all`: closes every matching position. Answers `closed`, `failed`, `remaining`, `flat` and `message`. |
 | `engage_kill_switch` | trade | destructive | `POST .../kill-switch`, safe to repeat. A `503 account_not_connected` still means engaged. |
 | `lift_kill_switch` | trade | destructive | `DELETE .../kill-switch`, safe to repeat. |
-| `resend_alert` | trade | destructive | Sends an earlier alert again, as a new one, to these target accounts: live trades. Needs an `idempotency_key`. |
+| `engage_copier_kill_switch` | trade | destructive | Closes every copied position on every Follower of the copier, and stops new copies until it's lifted. The Master isn't touched. Safe to repeat. |
+| `lift_copier_kill_switch` | trade | destructive | The Master's next trades copy again. Nothing is reopened. |
+| `run_sandbox_copier_test` | trade | changes | A quick test on the sandbox copier: `buy`, `partial_close`, `move_sl_breakeven`, `stale_price` or `kill_switch`. It trades the simulated sandbox Master only. |
+| `resend_alert` | trade | destructive | Sends an earlier alert again, as a new one, to these target accounts (1 to 20): live trades. |
 
-### Manage
+### Manage tools
 
-Needs `manage` in the account's or hook's workspace (`create_hook`: the workspace it names).
+Need `manage` in the account's, hook's, webhook's or copier's workspace (`create_hook`, `create_webhook`,
+`create_copier` and `launch_sandbox_copier`: the workspace they name).
 
 | Tool | Scope | Marked | What it does |
 | --- | --- | --- | --- |
 | `start_account` | manage | changes | Starts the account's terminal. |
-| `stop_account` | manage | destructive | Stops the terminal: Brokersocket sends nothing to the account until it is started. Positions, pending orders and their stops stay at the broker as they are; to close them, use the kill switch first. |
+| `stop_account` | manage | destructive | Stops the terminal: Brokersocket sends nothing to the account until it's started. Positions, pending orders and their stops stay at the broker as they are; to close them, use the kill switch first. |
 | `restart_account` | manage | changes | Restarts the terminal. |
-| `create_hook` | manage | changes | MT5 only for now. Makes a TradingView hook in the workspace. Every target must be an MT5 account of that workspace: hooks don't trade MT4 yet. Answers the hook and, once applied, its `url`. |
+| `create_hook` | manage | changes | Makes a TradingView hook in the workspace. Every target must be an account of that workspace. Answers the hook and its `url`. |
 | `update_hook` | manage | changes | The hook's own settings: name, age limit, TradingView addresses only, quota and email digests. |
 | `pause_hook` | manage | changes | Alerts are recorded, not acted on. `status` is `pausing` until the hook and every engine have it, then `paused`. |
 | `resume_hook` | manage | changes | New alerts trade again. |
 | `delete_hook` | manage | destructive | Deletes the hook. Owned positions and managed stops stay until they close (`list_owned`). |
-| `rotate_hook_url` | manage | destructive | A new secret: the old URL stops once the hook has it. Answers the new `url` once applied. |
+| `rotate_hook_url` | manage | destructive | A new secret: the old URL stops working at once. Answers the new `url`. |
 | `get_new_hook_url` | manage | read-only | The hook's URL, only if this connection made its current secret in the last 15 minutes. `superseded`: don't rotate again. `expired`: the user reveals it in the dashboard. |
-| `add_hook_target` | manage | changes | MT5 only for now. Adds a target account (an MT5 account of the hook's workspace), with its sizing and settings. |
+| `add_hook_target` | manage | changes | Adds a target account of the hook's workspace, with its sizing and settings. |
 | `update_hook_target` | manage | changes | Changes a target's short name, enabled flag or settings. |
 | `remove_hook_target` | manage | destructive | Removes a target account from the hook. |
-| `test_hook` | manage | read-only | A dry run of a message on the hook's targets, checked and sized by each engine as for real; it never trades. The message is sent as written: give real values, not `{{placeholders}}`. |
+| `test_hook` | manage | read-only | A dry run of a message on the hook's targets, checked and sized by each engine as for real; it never trades. Give real values, not `{{placeholders}}`. |
 | `set_symbol_map` | manage | changes | Maps a TradingView symbol or ticker to a broker symbol on the account. |
 | `delete_symbol_map` | manage | changes | Removes a mapping. |
 | `release_owned` | manage | destructive | Releases a hook lane's ownership on the account: its positions are no longer the hook's. |
+| `create_webhook` | manage | changes | Makes a webhook in the workspace for the events and accounts you name. Answers the webhook, without its secret. |
+| `update_webhook` | manage | changes | Changes the webhook's name, URL, events or accounts. |
+| `delete_webhook` | manage | destructive | Deletes the webhook and its deliveries. |
+| `rotate_webhook_secret` | manage | changes | A new signing secret. The old one keeps signing for 24 hours, so deploy the new one meanwhile. |
+| `pause_webhook` | manage | changes | No new events are sent to it, and waiting deliveries wait. |
+| `resume_webhook` | manage | changes | Events and waiting deliveries go again. |
+| `test_webhook` | manage | changes | A test delivery now, with one attempt and no retries. With `resume`, a `2xx` makes a paused webhook active again. |
+| `replay_webhook_delivery` | manage | changes | Sends a delivered or failed delivery's event again, as a new delivery, now. |
+| `retry_webhook_delivery` | manage | changes | Makes a pending or retrying delivery's next attempt now. |
+| `create_copier` | manage | changes | Makes a copier in the workspace, with 1 to 20 Followers. It starts at once. |
+| `launch_sandbox_copier` | manage | changes | Makes the workspace's free sandbox copier, or answers the one it has (`created: false`). |
+| `update_copier` | manage | changes | Renames it, or pauses (`paused`) or resumes (`active`) it. Paused, it copies nothing new, and closes still reach the Followers. |
+| `delete_copier` | manage | destructive | Deletes the copier. Copied positions stay open on the Followers and nothing manages them any more: to keep closes flowing, pause it instead. |
+| `add_copier_follower` | manage | changes | Adds a Follower, with its settings. Read its symbols next. |
+| `update_copier_follower` | manage | changes | Changes its settings, turns its copying off (`enabled: false`, closes keep flowing) or on, or resumes it after the equity protector or a conflict. |
+| `remove_copier_follower` | manage | destructive | Removes the Follower. Its copied positions stay open and nothing manages them any more: to keep closes flowing, turn its copying off instead. |
+| `update_copier_follower_symbols` | manage | changes | Confirms, changes or unmaps the Follower's symbols. Nothing copies on a symbol until its mapping is confirmed. |
+| `rescan_copier_follower_symbols` | manage | changes | Scans the Follower's symbols again and stores what changed. Exact matches are confirmed. |
 
-Hook URLs are secrets: whoever holds one can send trades. A lost `create_hook` or `rotate_hook_url` answer
-is recovered with `list_hooks` and `get_new_hook_url`, never by creating or rotating again.
+### Safety
 
-`start_account`, `stop_account` and `restart_account` are asked once. After a `503` the outcome is unknown,
-so read `get_account_status` rather than asking again; `409` means the account is busy: wait.
+- **Hook URLs are secrets**: whoever holds one can send trades. Over MCP a URL is shown only to the
+  connection that made it, in the `create_hook` or `rotate_hook_url` answer and, for 15 minutes, from
+  `get_new_hook_url`. A lost answer is recovered with `list_hooks` and `get_new_hook_url`, never by creating
+  or rotating again. The URL goes into your chat with the app, so treat that chat as you would the URL.
+- **Webhook secrets never go through the app.** Webhook tools answer `secret_hint` only; the secret is shown
+  in the dashboard.
+- **Account actions are asked once.** `start_account`, `stop_account` and `restart_account` aren't sent
+  again: after a `503` the outcome is unknown, so read `get_account_status` rather than asking again; `409`
+  means the account is busy: wait.
+- **Pausing keeps closes flowing.** Pausing a copier (`update_copier`) or turning a Follower's copying off
+  (`update_copier_follower`) stops new copies and still copies closes. Deleting a copier or removing a
+  Follower leaves its copied positions open and unmanaged. Pausing or deleting a hook doesn't close what it
+  already opened.
+- **Unknown arguments are refused.** Account, hook, webhook and copier tools refuse an argument they don't
+  know, so a misspelt setting never passes as a change that wasn't asked for.
 
 ## Disconnect an app
 
-Your connections are in the dashboard, under your name at the bottom of the sidebar, in **Connected
-apps**, for the workspace you're in. You can stop trade or manage in a workspace, remove a workspace from
-the connection, or **Revoke** the app everywhere.
+Each workspace's **AI apps** page, in the dashboard's sidebar under **Connect**, lists the connections into
+that workspace: each app, its host, who connected it, its scopes there and when it was last used. You can
+untick **Trade** or **Manage** on your own connections, and **Remove** takes the workspace out of a
+connection. Owners and admins can remove the workspace from anyone's connection. Once its last workspace is
+out, the connection ends. Resetting your password ends every connection of yours.
 
-Every call reads the connection live, so revoking takes effect on the app's next call, trading tools and
+Every call reads the connection live, so a change takes effect on the app's next call, trading tools and
 the kill switch included. Ending a connection doesn't touch what it set up: hooks it made keep trading
-when alerts arrive, and trades it placed stay open. To stop trading on an account at once, engage the
-[kill switch](https://docs.brokersocket.com/api/kill-switch) from the dashboard or the API, and revoke the
-connection too.
+when alerts arrive, copiers it made keep copying, and trades it placed stay open. To stop trading on an
+account at once, engage the [kill switch](https://docs.brokersocket.com/api/kill-switch) from the dashboard
+or the API, and remove the workspace from the connection too.
 
 ## What isn't available over MCP
 
 | | Instead |
 | --- | --- |
-| Connecting an account, or changing its MetaTrader password | `connect_account_link` gives you a link to the dashboard's connect dialog, filled in. The password never goes through the app. |
+| Connecting an account, or changing its password | `connect_account_link` gives you a link to the dashboard's connect dialog, filled in. The password never goes through the app. A cTrader account is connected there by signing in with cTrader ID. |
 | Removing an account | The dashboard |
-| Revealing a hook's URL again | The dashboard (it asks for your password), or `rotate_hook_url` for a new one |
+| Revealing a hook's URL or a webhook's secret again | The dashboard (it asks you to confirm it's you), or `rotate_hook_url` for a new URL |
 | Settling a request whose outcome is unknown | The dashboard |
-| API keys, members, invitations, workspace settings, billing, Connected apps | The dashboard: an app can't widen its own access |
+| API keys, members, invitations, workspace settings, billing, AI app connections | The dashboard: an app can't widen its own access |
+| Streams | None: MCP is request and answer. For prices use `get_tick` and `get_bars`, and for a trade's outcome `get_request`. |
 
 ## For app builders
 
@@ -291,8 +370,8 @@ Everything a standard MCP client needs is discovered from a first, unauthenticat
   `resource=https://mcp.brokersocket.com/mcp` (the bare origin is accepted too). The person picks the
   scopes per workspace.
 - **Tokens**: access tokens live 1 hour, are opaque, and are checked against the connection on every call,
-  so a revoked app or a changed role applies at once. Refresh tokens live 30 days and rotate on every use,
-  with no grace period: a refresh token used twice ends the connection. Bearer tokens only; DPoP isn't
+  so a removed workspace or a changed role applies at once. Refresh tokens live 30 days and rotate on every
+  use, with no grace period: a refresh token used twice ends the connection. Bearer tokens only; DPoP isn't
   offered.
 - **Refusals**: a missing scope where a call acts answers `403` with an `insufficient_scope` challenge
   naming the workspace and scope. A role that doesn't allow it answers `403` with `forbidden_role` in the
@@ -304,7 +383,10 @@ The full list, including how to handle a failed token request:
 ## The registry entry
 
 [`server.json`](server.json) is the server's entry in the official MCP Registry, under the name
-`com.brokersocket/mcp`. CI checks it against the schema it names and with the registry's own validator.
+`com.brokersocket/mcp`. CI checks it against the schema it names, with the registry's own validator, and
+against the versions already published. It also checks this README's tools, scopes and platforms against
+the published [MCP tools](https://docs.brokersocket.com/mcp-tools), [MCP server](https://docs.brokersocket.com/mcp)
+and [OpenAPI](https://docs.brokersocket.com/openapi.json) documents, weekly as well as on every change.
 [PUBLISHING.md](PUBLISHING.md) has the steps to publish a new version of the entry.
 
 ## Support

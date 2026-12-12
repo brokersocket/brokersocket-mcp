@@ -15,8 +15,9 @@ and says its data may be reset.
 
 1. Change `server.json` and raise `version`. A version can be published only once, and a published
    version can't be changed.
-2. Open a pull request. CI checks the file against the schema named in its `$schema` and with the
-   registry's validator. Merge it.
+2. Open a pull request. CI checks the file against the schema named in its `$schema`, with the
+   registry's validator, and against the versions already published (`scripts/check_registry.py`): a
+   published version must be unchanged, and a new one higher than all of them. Merge it.
 3. From an up to date checkout of `main`, sign in and publish:
 
    ```sh
@@ -35,6 +36,21 @@ and says its data may be reset.
 Install `mcp-publisher` from the registry's
 [GitHub releases](https://github.com/modelcontextprotocol/registry/releases) or with
 `brew install mcp-publisher`.
+
+## When the server's tools change
+
+The README lists every tool, its scope and mark, the scopes' table and the tools that don't work on every
+platform. CI compares them with the published [MCP tools](https://docs.brokersocket.com/mcp-tools) and
+[MCP server](https://docs.brokersocket.com/mcp) pages and the [OpenAPI](https://docs.brokersocket.com/openapi.json)
+document on every change and weekly (`scripts/check_tools.py`), so a weekly run fails once the docs move on.
+Update the README to match, and when the server's description changes, `server.json` too, with a new
+version. To run the checks locally:
+
+```sh
+python scripts/check_tools.py
+python scripts/check_registry.py
+python -m unittest discover -s scripts
+```
 
 ## The signing key
 

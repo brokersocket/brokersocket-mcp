@@ -1,0 +1,13 @@
+{
+  "paths": {
+    "/v1/accounts/{account}/symbols/{symbol}/tick": {
+      "get": { "operationId": "tick", "x-platforms": ["mt5"] }
+    },
+    "/v1/accounts/{account}/positions/{position}/close-by": {
+      "post": { "operationId": "close_by", "x-platforms": ["mt5", "mt4", "ctrader"] }
+    },
+    "/v1/accounts/{account}/symbols/{symbol}/book": {
+      "get": { "operationId": "book", "x-platforms": ["mt5", "mt4", "ctrader"] }
+    }
+  }
+}
