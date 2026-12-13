@@ -1,5 +1,7 @@
 # Brokersocket MCP server
 
+[Website](https://brokersocket.com) · [Explore MCP](https://brokersocket.com/metatrader-mcp-server) · [Documentation](https://docs.brokersocket.com/mcp) · [Free sandbox](https://app.brokersocket.com/register)
+
 Connect AI apps to MetaTrader 5, MetaTrader 4 and cTrader accounts hosted by Brokersocket. Read and trade
 your accounts, and set up TradingView hooks, webhooks and Trade copiers, from Claude, ChatGPT, Claude Code,
 Cursor or any other app that speaks the Model Context Protocol (MCP).
