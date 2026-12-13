@@ -327,10 +327,10 @@ sent as it is, and nothing is read for it.
 A symbol the account doesn't have answers `404 no_such_symbol`. When an existing symbol's details can't
 be read, or the symbol of a market order or close uses market execution and allows neither `fok` nor
 `ioc`, the call answers `422 filling_unavailable` and nothing is sent: name `type_filling`.
-`close_all_positions` and `engage_kill_switch` never refuse for this. `close_all_positions` without a mode
-takes each symbol's mode the same way, or `return` when there's none to take, and the kill switch sends the
-first mode the symbol allows (`fok`, else `ioc`, else `return`). MT4 and cTrader are unchanged: MT4 ignores
-`type_filling`, and cTrader fills market orders `ioc` only. More:
+For `close_all_positions` without a mode and `engage_kill_switch`, each close uses the market order rule or
+falls back to `return` if the symbol details are unavailable or give no usable mode. Neither refuses a close
+for this reason. MT4 and cTrader are unchanged: MT4 ignores `type_filling`, and cTrader fills market orders
+`ioc` only. More:
 [the filling mode](https://docs.brokersocket.com/mt5-field-map#the-filling-mode).
 
 ### Manage tools
