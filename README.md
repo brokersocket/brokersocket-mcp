@@ -289,21 +289,22 @@ was sent for, with why.
 - **The same `idempotency_key` retries only what was never sent.** With the same arguments (other
   arguments answer `422 idempotency_key_reused`), it reports the first call's requests and sends only for
   the positions and orders in `failed` and `cancel_failed`. It never sends a rejected close or cancellation
-  again, and never touches a position or order opened since. A new key reads the account as it is now: a
-  call with no `symbol`, `side` or `magic` (or with `cancel_pending`) acts on all of it, new exposure
-  included.
+  again, and never touches a position or order opened since. A new key reads the account again,
+  including any new positions that match. Only `cancel_pending: true` also targets pending orders.
 
 #### What a close realised
 
 A request that may have closed volume carries `realised`: the totals of the broker's deals that closed
 it. `close_position` and `close_by` answer it, and so does `get_request`. In `close_all_positions` and
-`engage_kill_switch`, read it per close at `closed[].request.realised`. On a netting account, a
-`place_order` that may reduce, close or reverse the symbol's position carries it too, once it fills.
+`engage_kill_switch`, read it per close at `closed[].request.realised`. On a netting account, a market
+`place_order` naming no position carries it too, even before its result is known, and so does a pending
+order once it fills, since either may reduce, close or reverse the symbol's position.
 
 It's absent when the request is known to have closed nothing: rejected (such as a `422 trade_rejected`),
 not sent or not executed, a pending order that hasn't filled, or an order that only opened or added. A
-pending order's own answer comes before it fills, so look it up with `get_request` later. Requests made
-before `realised` existed don't carry it. When it's there, `realised.status` says how far it's known:
+pending order's own answer comes before it fills, so look it up with `get_request` later. An older
+request, recorded before `realised` existed, may omit it or stay `pending` or `unknown` indefinitely: read
+its deals with `list_history_deals` instead. When it's there, `realised.status` says how far it's known:
 
 - `known`: every closing deal is known. `profit`, `commission`, `swap` and `fee` are their totals, in the
   account's `currency`, and `deals` lists their tickets.
@@ -324,9 +325,10 @@ sent as it is, and nothing is read for it.
 
 A symbol the account doesn't have answers `404 no_such_symbol`. When an existing symbol's details can't
 be read, or a market order's symbol uses market execution and allows neither `fok` nor `ioc`, the call
-answers `422 filling_unavailable` and nothing is sent: name `type_filling`. `close_position` still needs `type_filling` on MT5. `close_all_positions` without one takes
-each symbol's mode the same way, or `return` when there's none to take. MT4 and cTrader are unchanged:
-MT4 ignores `type_filling`, and cTrader fills market orders `ioc` only. More:
+answers `422 filling_unavailable` and nothing is sent: name `type_filling`. `close_position` still needs
+`type_filling` on MT5. `close_all_positions` without one takes each symbol's mode the same way, or `return`
+when there's none to take. MT4 and cTrader are unchanged: MT4 ignores `type_filling`, and cTrader fills
+market orders `ioc` only. More:
 [the filling mode](https://docs.brokersocket.com/mt5-field-map#the-filling-mode).
 
 ### Manage tools
