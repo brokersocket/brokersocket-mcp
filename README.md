@@ -37,8 +37,8 @@ Full documentation: [MCP server](https://docs.brokersocket.com/mcp),
   trade returns the first request instead of trading twice. A `202` (`pending` or `unknown`) is never
   sent again: follow it with `get_request`. A new key means a new trade. `close_all_positions` answers
   each close it sent (`closed`) and the positions nothing was sent for (`failed`): read both, and `flat`.
-  Which answers take the same key, which need a new one and which mean stop:
-  [MCP retries and errors](https://docs.brokersocket.com/mcp-errors#retrying-a-trade).
+  Its rules are [below](#closing-everything). Which answers take the same key, which need a new one and
+  which mean stop: [MCP retries and errors](https://docs.brokersocket.com/mcp-errors#retrying-a-trade).
 
 > [!WARNING]
 > Brokersocket doesn't ask you to confirm a trade. Tools that change things are marked so, and your app
@@ -253,20 +253,85 @@ REST page, plus `account`. `place_order`, `modify_order`, `cancel_order`, `set_p
 
 | Tool | Scope | Marked | What it does |
 | --- | --- | --- | --- |
-| `check_order` | trade | read-only | `POST .../orders/check`: MT5's dry run. Sends nothing to the trade server, so it's safe to repeat. |
-| `place_order` | trade | destructive | `POST .../orders` |
+| `check_order` | trade | read-only | `POST .../orders/check`: MT5's dry run. Sends nothing to the trade server, so it's safe to repeat. Without `type_filling`, it checks the mode `place_order` would send. |
+| `place_order` | trade | destructive | `POST .../orders`. On MT5, `type_filling` can be left out: see [filling on MT5](#filling-on-mt5). |
 | `modify_order` | trade | destructive | `PATCH .../orders/{order}` |
 | `cancel_order` | trade | destructive | `DELETE .../orders/{order}` |
 | `set_position_levels` | trade | destructive | `PATCH .../positions/{position}`: stop loss and take profit. |
-| `close_position` | trade | destructive | `POST .../positions/{position}/close` |
-| `close_by` | trade | destructive | `POST .../positions/{position}/close-by` |
-| `close_all_positions` | trade | destructive | `POST .../positions/close-all`: closes every matching position. Answers `closed`, `failed`, `remaining`, `flat` and `message`. |
+| `close_position` | trade | destructive | `POST .../positions/{position}/close`, all of the position or part of it. On MT5, `type_filling` can be left out: see [filling on MT5](#filling-on-mt5). May answer what it [realised](#what-a-close-realised). |
+| `close_by` | trade | destructive | `POST .../positions/{position}/close-by`. May answer what it [realised](#what-a-close-realised). |
+| `close_all_positions` | trade | destructive | `POST .../positions/close-all`: closes every matching position, and leaves pending orders alone unless `cancel_pending` is true. Answers `closed`, `failed`, `remaining`, `flat` and `message`. See [closing everything](#closing-everything). |
 | `engage_kill_switch` | trade | destructive | `POST .../kill-switch`, safe to repeat. A `503 account_not_connected` still means engaged. |
 | `lift_kill_switch` | trade | destructive | `DELETE .../kill-switch`, safe to repeat. |
 | `engage_copier_kill_switch` | trade | destructive | Closes every copied position on every Follower of the copier, and stops new copies until it's lifted. The Master isn't touched. Safe to repeat. |
 | `lift_copier_kill_switch` | trade | destructive | The Master's next trades copy again. Nothing is reopened. |
 | `run_sandbox_copier_test` | trade | changes | A quick test on the sandbox copier: `buy`, `partial_close`, `move_sl_breakeven`, `stale_price` or `kill_switch`. It trades the simulated sandbox Master only. |
 | `resend_alert` | trade | destructive | Sends an earlier alert again, as a new one, to these target accounts (1 to 20): live trades. |
+
+#### Closing everything
+
+`close_all_positions` reads the account's positions fresh, sends one close for each that matches, and reads
+again. It doesn't engage the kill switch or block new trades. Read its answer in two halves: `closed` lists
+each close sent, which may still be rejected or have no answer yet, and `failed` lists the positions nothing
+was sent for, with why.
+
+- **`cancel_pending: true` flattens the account.** It's false if left out. It takes no `symbol`, `side` or
+  `magic`: with one, the call answers `422 invalid_request` before anything is read or sent. It cancels
+  every pending order, closes every position open after that (an order may fill while it's being
+  cancelled) and reads the account once more. The answer adds `cancellations` (removals sent, rejected ones
+  included), `cancel_failed` (orders nothing was sent for) and `orders_remaining`, and `remaining` counts
+  every open position, not only the ones the call read.
+- **`flat` is true only when nothing is left.** The last read must find none of the call's positions (with
+  `cancel_pending`, no position and no pending order at all), and no trade that could add exposure may be
+  without a known outcome, `unknown` ones included. So `remaining` and `orders_remaining` can be 0 while
+  `flat` is false: `message` then names those requests. If one of them fills, call again with a new key to close
+  what it opened.
+- **The same `idempotency_key` retries only what was never sent.** With the same arguments (other
+  arguments answer `422 idempotency_key_reused`), it reports the first call's requests and sends only for
+  the positions and orders in `failed` and `cancel_failed`. It never sends a rejected close or cancellation
+  again, and never touches a position or order opened since. A new key reads the account again,
+  including any new positions that match. Only `cancel_pending: true` also targets pending orders.
+
+#### What a close realised
+
+A request that may have closed volume carries `realised`: the totals of the broker's deals that closed
+it. `close_position` and `close_by` answer it, and so does `get_request`. In `close_all_positions` and
+`engage_kill_switch`, read it per close at `closed[].request.realised`. On a netting account, a market
+`place_order` naming no position carries it too, even before its result is known, and so does a pending
+order once it fills, since either may reduce, close or reverse the symbol's position.
+
+It's absent when the request is known to have closed nothing: rejected (such as a `422 trade_rejected`),
+not sent or not executed, a pending order that hasn't filled, or an order that only opened or added. A
+pending order's own answer comes before it fills, so look it up with `get_request` later. An older
+request, recorded before `realised` existed, may omit it or stay `pending` or `unknown` indefinitely: read
+its deals with `list_history_deals` instead. When it's there, `realised.status` says how far it's known:
+
+- `known`: every closing deal is known. `profit`, `commission`, `swap` and `fee` are their totals, in the
+  account's `currency`, and `deals` lists their tickets.
+- `pending`: the request has no answer yet, or the broker hasn't reported all its deals yet.
+- `unknown`: its deals can't be told apart until the terminal's answer or the account's records name its
+  order.
+
+`pending` and `unknown` give no amounts, never 0 in their place, and `deals` lists the ones known so far.
+Call `get_request` again later.
+
+#### Filling on MT5
+
+On MT5, `place_order`, `check_order` and `close_position` can leave out `type_filling`, and the symbol's
+details decide it. A market order sends `fok` if the symbol allows it, else `ioc` if it allows that, else
+`fok` under instant or request execution and `return` under exchange execution. A pending order sends
+`return`. A close, full or partial, follows the market order rule for the position's symbol. The answer's
+`sent.type_filling` is the mode sent (for `check_order`, the mode checked). A `type_filling` you give is
+sent as it is, and nothing is read for it.
+
+A symbol the account doesn't have answers `404 no_such_symbol`. When an existing symbol's details can't
+be read, or the symbol of a market order or close uses market execution and allows neither `fok` nor
+`ioc`, the call answers `422 filling_unavailable` and nothing is sent: name `type_filling`.
+For `close_all_positions` without a mode and `engage_kill_switch`, each close uses the market order rule or
+falls back to `return` if the symbol details are unavailable or give no usable mode. Neither refuses a close
+for this reason. MT4 and cTrader are unchanged: MT4 ignores `type_filling`, and cTrader fills market orders
+`ioc` only. More:
+[the filling mode](https://docs.brokersocket.com/mt5-field-map#the-filling-mode).
 
 ### Manage tools
 
