@@ -258,7 +258,7 @@ REST page, plus `account`. `place_order`, `modify_order`, `cancel_order`, `set_p
 | `modify_order` | trade | destructive | `PATCH .../orders/{order}` |
 | `cancel_order` | trade | destructive | `DELETE .../orders/{order}` |
 | `set_position_levels` | trade | destructive | `PATCH .../positions/{position}`: stop loss and take profit. |
-| `close_position` | trade | destructive | `POST .../positions/{position}/close`. May answer what it [realised](#what-a-close-realised). |
+| `close_position` | trade | destructive | `POST .../positions/{position}/close`, all of the position or part of it. On MT5, `type_filling` can be left out: see [filling on MT5](#filling-on-mt5). May answer what it [realised](#what-a-close-realised). |
 | `close_by` | trade | destructive | `POST .../positions/{position}/close-by`. May answer what it [realised](#what-a-close-realised). |
 | `close_all_positions` | trade | destructive | `POST .../positions/close-all`: closes every matching position, and leaves pending orders alone unless `cancel_pending` is true. Answers `closed`, `failed`, `remaining`, `flat` and `message`. See [closing everything](#closing-everything). |
 | `engage_kill_switch` | trade | destructive | `POST .../kill-switch`, safe to repeat. A `503 account_not_connected` still means engaged. |
@@ -317,18 +317,20 @@ Call `get_request` again later.
 
 #### Filling on MT5
 
-On MT5, `place_order` and `check_order` can leave out `type_filling`, and the symbol's details decide it.
-A market order sends `fok` if the symbol allows it, else `ioc` if it allows that, else `fok` under instant
-or request execution and `return` under exchange execution. A pending order sends `return`. The answer's
+On MT5, `place_order`, `check_order` and `close_position` can leave out `type_filling`, and the symbol's
+details decide it. A market order sends `fok` if the symbol allows it, else `ioc` if it allows that, else
+`fok` under instant or request execution and `return` under exchange execution. A pending order sends
+`return`. A close, full or partial, follows the market order rule for the position's symbol. The answer's
 `sent.type_filling` is the mode sent (for `check_order`, the mode checked). A `type_filling` you give is
 sent as it is, and nothing is read for it.
 
 A symbol the account doesn't have answers `404 no_such_symbol`. When an existing symbol's details can't
-be read, or a market order's symbol uses market execution and allows neither `fok` nor `ioc`, the call
-answers `422 filling_unavailable` and nothing is sent: name `type_filling`. `close_position` still needs
-`type_filling` on MT5. `close_all_positions` without one takes each symbol's mode the same way, or `return`
-when there's none to take. MT4 and cTrader are unchanged: MT4 ignores `type_filling`, and cTrader fills
-market orders `ioc` only. More:
+be read, or the symbol of a market order or close uses market execution and allows neither `fok` nor
+`ioc`, the call answers `422 filling_unavailable` and nothing is sent: name `type_filling`.
+`close_all_positions` and `engage_kill_switch` never refuse for this. `close_all_positions` without a mode
+takes each symbol's mode the same way, or `return` when there's none to take, and the kill switch sends the
+first mode the symbol allows (`fok`, else `ioc`, else `return`). MT4 and cTrader are unchanged: MT4 ignores
+`type_filling`, and cTrader fills market orders `ioc` only. More:
 [the filling mode](https://docs.brokersocket.com/mt5-field-map#the-filling-mode).
 
 ### Manage tools
