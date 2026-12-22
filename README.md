@@ -342,7 +342,7 @@ and `create_copier`: the workspace they name).
 | `stop_account` | manage | destructive | Stops the terminal: Brokersocket sends nothing to the account until it's started. Positions, pending orders and their stops stay at the broker as they are; to close them, use the kill switch first. |
 | `restart_account` | manage | changes | Restarts the terminal. |
 | `create_hook` | manage | changes | Makes a TradingView hook in the workspace. Every target must be an account of that workspace. Answers the hook and its `url`. |
-| `update_hook` | manage | changes | The hook's own settings: name, age limit, TradingView addresses only, quota and email digests. |
+| `update_hook` | manage | changes | The hook's own settings: name, age limit, TradingView addresses only and quota. |
 | `pause_hook` | manage | changes | Alerts are recorded, not acted on. `status` is `pausing` until the hook and every engine have it, then `paused`. |
 | `resume_hook` | manage | changes | New alerts trade again. |
 | `delete_hook` | manage | destructive | Deletes the hook. Owned positions and managed stops stay until they close (`list_owned`). |
