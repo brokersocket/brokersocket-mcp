@@ -147,7 +147,7 @@ workspaces it may use and what it may do in each:
 | Scope | Lets the app, in that workspace | Who can allow it |
 | --- | --- | --- |
 | **Read** | Read accounts, positions, orders, history, prices, hooks and alerts, webhooks and their deliveries, and Trade copiers with their symbols, Copy traces and Scorecards. Build alert messages and give you dashboard links. | Owners, admins and members |
-| **Trade** | Place, change and close trades on every account in the workspace, which may be live. Engage and lift the kill switch, and a Trade copier's kill switch, which closes its copied positions. Resend a TradingView alert. Run the sandbox copier's quick tests. | Owners and admins |
+| **Trade** | Place, change and close trades on every account in the workspace, which may be live. Engage and lift the kill switch, and a Trade copier's kill switch, which closes its copied positions. Resend a TradingView alert. | Owners and admins |
 | **Manage** | Start, stop and restart accounts. Set up TradingView hooks, which trade when alerts arrive, and their symbol mappings. Set up Trade copiers, which copy one account's trades to others, their Followers and their symbol mappings. Set up webhooks, and test, replay and retry their deliveries. | Owners and admins |
 
 - Ticking trade or manage ticks read in that row; unticking read clears the row.
@@ -163,7 +163,7 @@ with the workspace and scope it needs: connect again from the app and tick that 
 
 ## The tools
 
-The server has **84 tools**: 21 trading tools (the REST API, one to one), 62 account, hook, webhook and
+The server has **82 tools**: 21 trading tools (the REST API, one to one), 60 account, hook, webhook and
 copier tools, and the alert message builder. Every tool, what it takes and what it calls:
 [MCP tools](https://docs.brokersocket.com/mcp-tools).
 
@@ -179,10 +179,9 @@ connection.
 
 Accounts (`acc_...`), hooks (`hk_...`), webhooks (`wh_...`) and copiers (`cp_...`) are named by their own
 id, and a call acts in the workspace they belong to. `create_hook`, `create_webhook`, `create_copier`,
-`launch_sandbox_copier`, `preview_copier` and `connect_account_link` name a workspace by its slug, as
-`list_workspaces` shows it, and the scope is needed there. `list_accounts`, `list_hooks`, `list_webhooks`
-and `list_copiers` cover every workspace where the connection has read, or the one `workspace` slug you
-pass.
+`preview_copier` and `connect_account_link` name a workspace by its slug, as `list_workspaces` shows it,
+and the scope is needed there. `list_accounts`, `list_hooks`, `list_webhooks` and `list_copiers` cover
+every workspace where the connection has read, or the one `workspace` slug you pass.
 
 ### Platforms
 
@@ -265,7 +264,6 @@ REST page, plus `account`. `place_order`, `modify_order`, `cancel_order`, `set_p
 | `lift_kill_switch` | trade | destructive | `DELETE .../kill-switch`, safe to repeat. |
 | `engage_copier_kill_switch` | trade | destructive | Closes every copied position on every Follower of the copier, and stops new copies until it's lifted. The Master isn't touched. Safe to repeat. |
 | `lift_copier_kill_switch` | trade | destructive | The Master's next trades copy again. Nothing is reopened. |
-| `run_sandbox_copier_test` | trade | changes | A quick test on the sandbox copier: `buy`, `partial_close`, `move_sl_breakeven`, `stale_price` or `kill_switch`. It trades the simulated sandbox Master only. |
 | `resend_alert` | trade | destructive | Sends an earlier alert again, as a new one, to these target accounts (1 to 20): live trades. |
 
 #### Closing everything
@@ -335,8 +333,8 @@ for this reason. MT4 and cTrader are unchanged: MT4 ignores `type_filling`, and 
 
 ### Manage tools
 
-Need `manage` in the account's, hook's, webhook's or copier's workspace (`create_hook`, `create_webhook`,
-`create_copier` and `launch_sandbox_copier`: the workspace they name).
+Need `manage` in the account's, hook's, webhook's or copier's workspace (`create_hook`, `create_webhook`
+and `create_copier`: the workspace they name).
 
 | Tool | Scope | Marked | What it does |
 | --- | --- | --- | --- |
@@ -367,7 +365,6 @@ Need `manage` in the account's, hook's, webhook's or copier's workspace (`create
 | `replay_webhook_delivery` | manage | changes | Sends a delivered or failed delivery's event again, as a new delivery, now. |
 | `retry_webhook_delivery` | manage | changes | Makes a pending or retrying delivery's next attempt now. |
 | `create_copier` | manage | changes | Makes a copier in the workspace, with 1 to 20 Followers. It starts at once. |
-| `launch_sandbox_copier` | manage | changes | Makes the workspace's free sandbox copier, or answers the one it has (`created: false`). |
 | `update_copier` | manage | changes | Renames it, or pauses (`paused`) or resumes (`active`) it. Paused, it copies nothing new, and closes still reach the Followers. |
 | `delete_copier` | manage | destructive | Deletes the copier. Copied positions stay open on the Followers and nothing manages them any more: to keep closes flowing, pause it instead. |
 | `add_copier_follower` | manage | changes | Adds a Follower, with its settings. Read its symbols next. |
