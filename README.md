@@ -3,8 +3,8 @@
 [Website](https://brokersocket.com) · [Explore MCP](https://brokersocket.com/metatrader-mcp-server) · [Documentation](https://docs.brokersocket.com/mcp) · [Free sandbox](https://app.brokersocket.com/register)
 
 Connect AI apps to MetaTrader 5, MetaTrader 4 and cTrader accounts hosted by Brokersocket. Read and trade
-your accounts, and set up TradingView hooks, webhooks and Trade copiers, from Claude, ChatGPT, Claude Code,
-Cursor or any other app that speaks the Model Context Protocol (MCP).
+your accounts, and set up TradingView hooks, webhooks, Trade copiers and Rules, from Claude, ChatGPT, Claude
+Code, Cursor or any other app that speaks the Model Context Protocol (MCP).
 
 ```text
 https://mcp.brokersocket.com/mcp
@@ -24,14 +24,15 @@ Full documentation: [MCP server](https://docs.brokersocket.com/mcp),
 
 - **Sign in with OAuth, no API key.** You add the URL to your app, sign in to Brokersocket in your browser,
   and tick what the app may do in each workspace. Nothing to paste.
-- **One tool, one call.** The trading tools are the [REST API](https://docs.brokersocket.com/api/place-an-order),
-  one tool per call. The account, hook and webhook tools do what the dashboard does, and the copier tools are
-  the [copier API](https://docs.brokersocket.com/trade-copier#api). A trading tool sends exactly one REST
-  request with your arguments as they are: nothing is adjusted, split, retried or confirmed on the way, and
-  Brokersocket sets no risk limits of its own.
-- **The answer is the REST answer**: its status, its `Retry-After` and its body. The account, hook, webhook
-  and copier tools answer with the dashboard's (or the copier API's) status and body in the same shape. A
-  `2xx` never means filled: the body's `state` says what happened.
+- **One tool, one call.** Trading tools call the [REST API](https://docs.brokersocket.com/api/place-an-order),
+  copier tools the [copier API](https://docs.brokersocket.com/trade-copier#api), rule tools the
+  [Rules API](https://docs.brokersocket.com/rules#definition-format-for-the-api), and account, hook and
+  webhook tools do what the dashboard does. A trading tool sends exactly one REST request with your arguments
+  as they are: nothing is adjusted, split, retried or confirmed on the way, and Brokersocket sets no risk
+  limits of its own.
+- **The answer is the REST answer**: its status, its `Retry-After` and its body. Every other tool answers with
+  its own API's (or the dashboard's) status and body in the same shape. A `2xx` never means filled: the body's
+  `state` says what happened.
 - **Trades are safe to retry with the same `idempotency_key`**, by the same rules as the REST API's
   `Idempotency-Key`. Choose a new key for each trade you mean to make. Sent again with the same key, a
   trade returns the first request instead of trading twice. A `202` (`pending` or `unknown`) is never
@@ -163,25 +164,27 @@ with the workspace and scope it needs: connect again from the app and tick that 
 
 ## The tools
 
-The server has **82 tools**: 21 trading tools (the REST API, one to one), 60 account, hook, webhook and
-copier tools, and the alert message builder. Every tool, what it takes and what it calls:
+The server has **94 tools**: 21 trading tools (the REST API, one to one), 72 account, hook, webhook,
+copier and rule tools, and the alert message builder. Every tool, what it takes and what it calls:
 [MCP tools](https://docs.brokersocket.com/mcp-tools).
 
 Every tool answers the same shape, as structured content and as the same JSON in text:
 `{ "status": 202, "retry_after": null, "body": { "request": "req_...", "state": "pending" } }`.
-`status` is the REST (or dashboard, or copier API) status, `retry_after` is the REST answer's `Retry-After`
-in seconds or `null` (always `null` outside the trading tools), and `body` is the answer body as it is. A
-`4xx` or `5xx` status is a tool error.
+`status` is the REST (or dashboard, copier API or Rules API) status, `retry_after` is the REST answer's
+`Retry-After` in seconds or `null` (always `null` outside the trading tools), and `body` is the answer body
+as it is. A `4xx` or `5xx` status is a tool error.
 
 Each tool is marked **read-only** (changes nothing), **changes** (changes setup without trading) or
 **destructive** (can close, cancel, stop or send live trades). Scope `none` means the tool works with any
 connection.
 
-Accounts (`acc_...`), hooks (`hk_...`), webhooks (`wh_...`) and copiers (`cp_...`) are named by their own
-id, and a call acts in the workspace they belong to. `create_hook`, `create_webhook`, `create_copier`,
-`preview_copier` and `connect_account_link` name a workspace by its slug, as `list_workspaces` shows it,
-and the scope is needed there. `list_accounts`, `list_hooks`, `list_webhooks` and `list_copiers` cover
-every workspace where the connection has read, or the one `workspace` slug you pass.
+Accounts (`acc_...`), hooks (`hk_...`), webhooks (`wh_...`), copiers (`cp_...`) and rules (`rl_...`) have
+ids unique across workspaces, so a call on one takes no workspace and acts in the one it belongs to.
+`create_hook`, `create_webhook`, `create_copier`, `preview_copier` and `connect_account_link` name a
+workspace by its slug, as `list_workspaces` shows it; `create_rule`, `preview_rule`, `apply_rule_preset` and
+`clone_rules` take accounts and act in their workspace. The scope is needed there. `list_accounts`,
+`list_hooks`, `list_webhooks`, `list_copiers`, `list_rules`, `list_rule_executions` and `get_rule_status`
+cover every workspace where the connection has read, or the one `workspace` slug you pass.
 
 ### Platforms
 
@@ -197,12 +200,12 @@ Some fields differ by platform, as over REST: stop-limit orders and `type_time` 
 ignores `type_filling`, and cTrader fills market orders `ioc` only. An MT4 trade's result also carries
 `mt4_error`, `mt4_error_text` and `remainder_ticket` (the new ticket a partial close leaves), and a cTrader
 one `ctrader_error` and `ctrader_error_text`. Details: [MT4 accounts](https://docs.brokersocket.com/mt4) and
-[cTrader accounts](https://docs.brokersocket.com/ctrader). TradingView hooks and Trade copiers work with all
-three, in any mix.
+[cTrader accounts](https://docs.brokersocket.com/ctrader). TradingView hooks, Trade copiers and Rules work
+with all three, in any mix.
 
 ### Read tools
 
-Need `read` in the workspace of the account, hook, webhook or copier, unless the scope says otherwise.
+Need `read` in the workspace of the account, hook, webhook, copier or rule, unless the scope says otherwise.
 
 | Tool | Scope | Marked | What it does |
 | --- | --- | --- | --- |
@@ -238,17 +241,23 @@ Need `read` in the workspace of the account, hook, webhook or copier, unless the
 | `get_copier_follower_symbols` | read | read-only | The Follower's symbol mappings, which are confirmed, and both sides' specifications. |
 | `list_copier_traces` | read | read-only | The Copy trace, newest first, up to 100 a page. Pass the answer's `next` as `cursor` for the next page. |
 | `get_copier_trace` | read | read-only | One trace, with its latency steps. |
-| `get_copier_scorecard` | read | read-only | Delay, fill rate, slippage and drawdown over 1 to 90 days (7 by default), for every Follower or one. |
+| `get_copier_scorecard` | read | read-only | Delay, fill rate and slippage over 1 to 90 days (7 by default), for every Follower or one. |
 | `connect_account_link` | read | read-only | A dashboard link that opens the connect dialog for the workspace, filled in. The account is connected there: the password never goes through the app. |
+| `list_rules` | read | read-only | Rules, optionally filtered by account, scope or status. |
+| `get_rule` | read | read-only | One rule, with its definition, summary, lock, attention state and whether its host has the latest revision (`applied`). |
+| `preview_rule` | read | read-only | Checks a rule definition and answers its plain-language summary, warnings and validation errors. Stores nothing. |
+| `list_rule_presets` | read | read-only | The rule preset packs, their inputs and the rules each pack creates. |
+| `list_rule_executions` | read | read-only | The 90-day Execution log, newest first, up to 100 a page. Pass the answer's `next` as `cursor` for the next page. |
+| `get_rule_status` | read | read-only | What each account's host reports now: connection state, kill switch locks, live meters, attention and managed position counts. |
 | `build_alert_message` | none | read-only | The JSON message for a TradingView alert, as the dashboard's builder writes it, with problems and warnings. |
 
 ### Trade tools
 
-Need `trade` in the account's workspace (for `resend_alert` the hook's, and for the copier tools the
-copier's). A trading tool takes the REST call's path values and body fields as arguments, named as on its
-REST page, plus `account`. `place_order`, `modify_order`, `cancel_order`, `set_position_levels`,
-`close_position`, `close_by`, `close_all_positions` and `resend_alert` also take a required
-`idempotency_key`: your own key for the request.
+Need `trade` in the account's workspace (for `resend_alert` the hook's, for the copier tools the copier's,
+and for `lift_rule_lock` the rule's). A trading tool takes the REST call's path values and body fields as
+arguments, named as on its REST page, plus `account`. `place_order`, `modify_order`, `cancel_order`,
+`set_position_levels`, `close_position`, `close_by`, `close_all_positions` and `resend_alert` also take a
+required `idempotency_key`: your own key for the request.
 
 | Tool | Scope | Marked | What it does |
 | --- | --- | --- | --- |
@@ -265,6 +274,7 @@ REST page, plus `account`. `place_order`, `modify_order`, `cancel_order`, `set_p
 | `engage_copier_kill_switch` | trade | destructive | Closes every copied position on every Follower of the copier, and stops new copies until it's lifted. The Master isn't touched. Safe to repeat. |
 | `lift_copier_kill_switch` | trade | destructive | The Master's next trades copy again. Nothing is reopened. |
 | `resend_alert` | trade | destructive | Sends an earlier alert again, as a new one, to these target accounts (1 to 20): live trades. |
+| `lift_rule_lock` | trade | destructive | Lifts this rule's lock on the account (`confirm: true`), suspending the rule until its next reset (or restarting Max drawdown from current equity). Other locks on the account stay active. |
 
 #### Closing everything
 
@@ -333,8 +343,9 @@ for this reason. MT4 and cTrader are unchanged: MT4 ignores `type_filling`, and 
 
 ### Manage tools
 
-Need `manage` in the account's, hook's, webhook's or copier's workspace (`create_hook`, `create_webhook`
-and `create_copier`: the workspace they name).
+Need `manage` in the account's, hook's, webhook's, copier's or rule's workspace (`create_hook`,
+`create_webhook` and `create_copier`: the workspace they name; `create_rule`, `apply_rule_preset` and
+`clone_rules`: the accounts' workspace).
 
 | Tool | Scope | Marked | What it does |
 | --- | --- | --- | --- |
@@ -368,10 +379,15 @@ and `create_copier`: the workspace they name).
 | `update_copier` | manage | changes | Renames it, or pauses (`paused`) or resumes (`active`) it. Paused, it copies nothing new, and closes still reach the Followers. |
 | `delete_copier` | manage | destructive | Deletes the copier. Copied positions stay open on the Followers and nothing manages them any more: to keep closes flowing, pause it instead. |
 | `add_copier_follower` | manage | changes | Adds a Follower, with its settings. Read its symbols next. |
-| `update_copier_follower` | manage | changes | Changes its settings, turns its copying off (`enabled: false`, closes keep flowing) or on, or resumes it after the equity protector or a conflict. |
+| `update_copier_follower` | manage | changes | Changes its settings (a field left out keeps its value), turns its copying off (`enabled: false`, closes keep flowing) or on, or resumes it after a conflict or spec drift (`resume: true`). |
 | `remove_copier_follower` | manage | destructive | Removes the Follower. Its copied positions stay open and nothing manages them any more: to keep closes flowing, turn its copying off instead. |
 | `update_copier_follower_symbols` | manage | changes | Confirms, changes or unmaps the Follower's symbols. Nothing copies on a symbol until its mapping is confirmed. |
 | `rescan_copier_follower_symbols` | manage | changes | Scans the Follower's symbols again and stores what changed. Exact matches are confirmed. |
+| `create_rule` | manage | changes | Creates a rule on the account. Answers the rule and any overlap or Hosted EA warnings. |
+| `update_rule` | manage | changes | Changes a rule's name, definition, enabled state or dry-run mode. Answers the rule and any warnings. |
+| `delete_rule` | manage | destructive | Deletes a rule. Refused (`409 conflict`) while the rule holds a lock: lift the lock first. |
+| `clone_rules` | manage | changes | Copies one or more rules to other accounts in the workspace. Answers the rules made and any warnings. |
+| `apply_rule_preset` | manage | changes | Applies a preset pack to one or more accounts. Answers the rules made and any warnings. |
 
 ### Safety
 
@@ -388,8 +404,16 @@ and `create_copier`: the workspace they name).
   (`update_copier_follower`) stops new copies and still copies closes. Deleting a copier or removing a
   Follower leaves its copied positions open and unmanaged. Pausing or deleting a hook doesn't close what it
   already opened.
-- **Unknown arguments are refused.** Account, hook, webhook and copier tools refuse an argument they don't
-  know, so a misspelt setting never passes as a change that wasn't asked for.
+- **Rules act on their own.** A live rule (not `monitor_only`) can move stops, close positions or take
+  partial profits, and an account rule that reaches its limit can close positions and lock the account.
+  `monitor_only: true` is a dry run: it records what it would do in the Execution log and changes nothing.
+- **Rule locks hold the account's kill switch.** A manual kill switch and locks from different rules can stand
+  side by side, and trading stays locked until the last lock is gone. `lift_kill_switch` removes only the
+  manual lock; lift each rule's lock with `lift_rule_lock` (`confirm: true`), which suspends the rule until
+  its next reset (or restarts Max drawdown from current equity) and reopens trading only if no other lock is
+  held. `delete_rule` is refused while the rule holds a lock.
+- **Unknown arguments are refused.** Account, hook, webhook, copier and rule tools refuse an argument they
+  don't know, so a misspelt setting never passes as a change that wasn't asked for.
 
 ## Disconnect an app
 
@@ -400,10 +424,10 @@ connection. Owners and admins can remove the workspace from anyone's connection.
 out, the connection ends. Resetting your password ends every connection of yours.
 
 Every call reads the connection live, so a change takes effect on the app's next call, trading tools and
-the kill switch included. Ending a connection doesn't touch what it set up: hooks it made keep trading
-when alerts arrive, copiers it made keep copying, and trades it placed stay open. To stop trading on an
-account at once, engage the [kill switch](https://docs.brokersocket.com/api/kill-switch) from the dashboard
-or the API, and remove the workspace from the connection too.
+the kill switch included. Ending a connection doesn't touch what it set up: hooks it made keep trading when
+alerts arrive, copiers it made keep copying, rules it made keep acting, and trades it placed stay open. To
+stop trading on an account at once, engage the [kill switch](https://docs.brokersocket.com/api/kill-switch)
+from the dashboard or the API, and remove the workspace from the connection too.
 
 ## What isn't available over MCP
 
