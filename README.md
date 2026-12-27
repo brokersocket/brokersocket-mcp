@@ -3,8 +3,9 @@
 [Website](https://brokersocket.com) · [Explore MCP](https://brokersocket.com/metatrader-mcp-server) · [Documentation](https://docs.brokersocket.com/mcp) · [Free sandbox](https://app.brokersocket.com/register)
 
 Connect AI apps to MetaTrader 5, MetaTrader 4 and cTrader accounts hosted by Brokersocket. Read and trade
-your accounts, and set up TradingView hooks, webhooks, Trade copiers and Rules, from Claude, ChatGPT, Claude
-Code, Cursor or any other app that speaks the Model Context Protocol (MCP).
+your accounts, review your Trade journal, and set up TradingView hooks, webhooks, Trade copiers, Rules and
+Hosted EAs, from Claude, ChatGPT, Claude Code, Cursor or any other app that speaks the Model Context
+Protocol (MCP).
 
 ```text
 https://mcp.brokersocket.com/mcp
@@ -26,10 +27,12 @@ Full documentation: [MCP server](https://docs.brokersocket.com/mcp),
   and tick what the app may do in each workspace. Nothing to paste.
 - **One tool, one call.** Trading tools call the [REST API](https://docs.brokersocket.com/api/place-an-order),
   copier tools the [copier API](https://docs.brokersocket.com/trade-copier#api), rule tools the
-  [Rules API](https://docs.brokersocket.com/rules#definition-format-for-the-api), and account, hook and
-  webhook tools do what the dashboard does. A trading tool sends exactly one REST request with your arguments
-  as they are: nothing is adjusted, split, retried or confirmed on the way, and Brokersocket sets no risk
-  limits of its own.
+  [Rules API](https://docs.brokersocket.com/rules#definition-format-for-the-api), journal tools the
+  [Journal API](https://docs.brokersocket.com/api/journal-trades), Hosted EA tools the
+  [Hosted EAs API](https://docs.brokersocket.com/hosted-eas#build-deploy-and-debug-over-the-api), and
+  account, hook and webhook tools do what the dashboard does. A trading tool sends exactly one REST request
+  with your arguments as they are: nothing is adjusted, split, retried or confirmed on the way, and
+  Brokersocket sets no risk limits of its own.
 - **The answer is the REST answer**: its status, its `Retry-After` and its body. Every other tool answers with
   its own API's (or the dashboard's) status and body in the same shape. A `2xx` never means filled: the body's
   `state` says what happened.
@@ -147,9 +150,9 @@ workspaces it may use and what it may do in each:
 
 | Scope | Lets the app, in that workspace | Who can allow it |
 | --- | --- | --- |
-| **Read** | Read accounts, positions, orders, history, prices, hooks and alerts, webhooks and their deliveries, and Trade copiers with their symbols, Copy traces and Scorecards. Build alert messages and give you dashboard links. | Owners, admins and members |
-| **Trade** | Place, change and close trades on every account in the workspace, which may be live. Engage and lift the kill switch, and a Trade copier's kill switch, which closes its copied positions. Resend a TradingView alert. | Owners and admins |
-| **Manage** | Start, stop and restart accounts. Set up TradingView hooks, which trade when alerts arrive, and their symbol mappings. Set up Trade copiers, which copy one account's trades to others, their Followers and their symbol mappings. Set up webhooks, and test, replay and retry their deliveries. | Owners and admins |
+| **Read** | Read accounts, positions, orders, history, prices, hooks and alerts, webhooks and their deliveries, Trade copiers with their symbols, Copy traces and Scorecards, Rules and their Execution log, Trade journal (trades, statistics, playbooks, tags and daily notes), and Hosted EAs status and charts (inputs and `WebRequest` URLs require Manage). Build alert messages and give you dashboard links. | Owners, admins and members |
+| **Trade** | Place, change and close trades on every account in the workspace, which may be live. Engage and lift the kill switch, a Trade copier's kill switch (which closes its copied positions), or a rule's lock. Resend a TradingView alert. | Owners and admins |
+| **Manage** | Start, stop and restart accounts. Set up TradingView hooks, which trade when alerts arrive, and their symbol mappings. Set up Trade copiers, their Followers and their symbol mappings. Set up Rules and webhooks, and test, replay and retry webhook deliveries. Update Trade journal reviews, daily notes and routine ticks. Compile, upload, attach, replace, roll back and control Hosted EAs, read their logs and manage files in `MQL5/Files` or `MQL4/Files`. | Owners and admins |
 
 - Ticking trade or manage ticks read in that row; unticking read clears the row.
 - In a workspace where you're a member, trade and manage are greyed out.
@@ -164,32 +167,37 @@ with the workspace and scope it needs: connect again from the app and tick that 
 
 ## The tools
 
-The server has **94 tools**: 21 trading tools (the REST API, one to one), 72 account, hook, webhook,
-copier and rule tools, and the alert message builder. Every tool, what it takes and what it calls:
-[MCP tools](https://docs.brokersocket.com/mcp-tools).
+The server has **113 tools**: 21 trading tools (the REST API, one to one), 91 account, hook, webhook,
+copier, rule, Trade journal and Hosted EA tools, and the alert message builder. Every tool, what it takes
+and what it calls: [MCP tools](https://docs.brokersocket.com/mcp-tools).
 
 Every tool answers the same shape, as structured content and as the same JSON in text:
 `{ "status": 202, "retry_after": null, "body": { "request": "req_...", "state": "pending" } }`.
-`status` is the REST (or dashboard, copier API or Rules API) status, `retry_after` is the REST answer's
-`Retry-After` in seconds or `null` (always `null` outside the trading tools), and `body` is the answer body
-as it is. A `4xx` or `5xx` status is a tool error.
+`status` is the REST (or dashboard, copier, Rules, Journal or Hosted EAs API) status, `retry_after` is the
+REST answer's `Retry-After` in seconds or `null` (always `null` outside the trading tools), and `body` is
+the answer body as it is. A `4xx` or `5xx` status is a tool error.
 
 Each tool is marked **read-only** (changes nothing), **changes** (changes setup without trading) or
 **destructive** (can close, cancel, stop or send live trades). Scope `none` means the tool works with any
 connection.
 
-Accounts (`acc_...`), hooks (`hk_...`), webhooks (`wh_...`), copiers (`cp_...`) and rules (`rl_...`) have
-ids unique across workspaces, so a call on one takes no workspace and acts in the one it belongs to.
-`create_hook`, `create_webhook`, `create_copier`, `preview_copier` and `connect_account_link` name a
-workspace by its slug, as `list_workspaces` shows it; `create_rule`, `preview_rule`, `apply_rule_preset` and
-`clone_rules` take accounts and act in their workspace. The scope is needed there. `list_accounts`,
-`list_hooks`, `list_webhooks`, `list_copiers`, `list_rules`, `list_rule_executions` and `get_rule_status`
-cover every workspace where the connection has read, or the one `workspace` slug you pass.
+Accounts (`acc_...`), hooks (`hk_...`), webhooks (`wh_...`), copiers (`cp_...`), rules (`rl_...`) and
+Journal trades (`jt_...`) have ids unique across workspaces, so a call on one takes no workspace and acts
+in the one it belongs to. `create_hook`, `create_webhook`, `create_copier`, `preview_copier` and
+`connect_account_link` name a workspace by its slug, as `list_workspaces` shows it; `create_rule`,
+`preview_rule`, `apply_rule_preset` and `clone_rules` take accounts and act in their workspace. The scope
+is needed there. `list_accounts`, `list_hooks`, `list_webhooks`, `list_copiers`, `list_rules`,
+`list_rule_executions` and `get_rule_status` cover every workspace where the connection has read, or the
+one `workspace` slug you pass. The workspace-level Journal tools (`list_journal_trades`,
+`get_journal_stats`, `list_journal_playbooks`, `get_journal_day` and `update_journal_day`),
+`create_ea_compile_url` and `list_hosted_eas` act on one workspace at a time: they use `workspace` (slug),
+the `account` if given, or the connection's only workspace when it covers one. Account-level Hosted EA
+tools take `account` (`acc_...`), and EA and chart ids are UUIDs from `get_hosted_ea`.
 
 ### Platforms
 
-Every tool works with MT5, MT4 and cTrader accounts, except these, which answer `422` on the others before
-anything is sent:
+Every trading tool works with MT5, MT4 and cTrader accounts, except these, which answer `422` on the others
+before anything is sent:
 
 | Tool | Platforms | On the others |
 | --- | --- | --- |
@@ -200,12 +208,13 @@ Some fields differ by platform, as over REST: stop-limit orders and `type_time` 
 ignores `type_filling`, and cTrader fills market orders `ioc` only. An MT4 trade's result also carries
 `mt4_error`, `mt4_error_text` and `remainder_ticket` (the new ticket a partial close leaves), and a cTrader
 one `ctrader_error` and `ctrader_error_text`. Details: [MT4 accounts](https://docs.brokersocket.com/mt4) and
-[cTrader accounts](https://docs.brokersocket.com/ctrader). TradingView hooks, Trade copiers and Rules work
-with all three, in any mix.
+[cTrader accounts](https://docs.brokersocket.com/ctrader). TradingView hooks, Trade copiers, Rules and
+Trade journal work with all three, in any mix. Hosted EAs run on MT5 and MT4 accounts, not cTrader.
 
 ### Read tools
 
-Need `read` in the workspace of the account, hook, webhook, copier or rule, unless the scope says otherwise.
+Need `read` in the workspace of the account, hook, webhook, copier, rule, Journal or Hosted EA, unless the
+scope says otherwise.
 
 | Tool | Scope | Marked | What it does |
 | --- | --- | --- | --- |
@@ -249,6 +258,13 @@ Need `read` in the workspace of the account, hook, webhook, copier or rule, unle
 | `list_rule_presets` | read | read-only | The rule preset packs, their inputs and the rules each pack creates. |
 | `list_rule_executions` | read | read-only | The 90-day Execution log, newest first, up to 100 a page. Pass the answer's `next` as `cursor` for the next page. |
 | `get_rule_status` | read | read-only | What each account's host reports now: connection state, kill switch locks, live meters, attention and managed position counts. |
+| `list_journal_trades` | read | read-only | One workspace's Journal trades, newest first (up to 100 a page, 25 by default), with totals across all matching trades. Copies are listed individually with `copy.role` and `copy.group`. |
+| `get_journal_trade` | read | read-only | One Journal trade (`jt_...`) in full: fills, rule events, MAE and MFE, playbook checklist, notes (`thesis`, `management`, `takeaway`) and its copies. |
+| `get_journal_stats` | read | read-only | Journal statistics over matching closed trades: totals, breakdowns by source, session, symbol, mistake tag and hold time, plus Sharpe, Sortino and recovery ratios. |
+| `list_journal_playbooks` | read | read-only | The workspace's playbooks (archived last) with their rules, checklists (`pc_...`) and totals, plus its tags (`tg_...`). |
+| `get_journal_day` | read | read-only | One local date (`YYYY-MM-DD`): trades closed that day with totals, rule events, daily routine ticks (`dr_...`) and premarket and debrief notes. |
+| `list_hosted_eas` | read | read-only | Hosted accounts, and the MT5 and MT4 accounts that can have Hosted EAs. `can_attach_now: true` takes its first EA now, at $0; with `false`, enable Hosted EAs or upgrade the account in the dashboard first. |
+| `get_hosted_ea` | read | read-only | Full EA state for the account: status, trial, startup, `auto_trading`, files (with build history, URLs, charts and chart reports) and indicators. Inputs, `WebRequest` URLs, failure reasons and last events need `manage`. |
 | `build_alert_message` | none | read-only | The JSON message for a TradingView alert, as the dashboard's builder writes it, with problems and warnings. |
 
 ### Trade tools
@@ -269,7 +285,7 @@ required `idempotency_key`: your own key for the request.
 | `close_position` | trade | destructive | `POST .../positions/{position}/close`, all of the position or part of it. On MT5, `type_filling` can be left out: see [filling on MT5](#filling-on-mt5). May answer what it [realised](#what-a-close-realised). |
 | `close_by` | trade | destructive | `POST .../positions/{position}/close-by`. May answer what it [realised](#what-a-close-realised). |
 | `close_all_positions` | trade | destructive | `POST .../positions/close-all`: closes every matching position, and leaves pending orders alone unless `cancel_pending` is true. Answers `closed`, `failed`, `remaining`, `flat` and `message`. See [closing everything](#closing-everything). |
-| `engage_kill_switch` | trade | destructive | `POST .../kill-switch`, safe to repeat. A `503 account_not_connected` still means engaged. |
+| `engage_kill_switch` | trade | destructive | `POST .../kill-switch`, safe to repeat. A `503 account_not_connected` still means engaged. `503 hosted_ea_not_stopped` means the opposite: the account's Hosted EAs couldn't be stopped, so the switch isn't engaged and nothing was closed. Engage it again shortly. |
 | `lift_kill_switch` | trade | destructive | `DELETE .../kill-switch`, safe to repeat. |
 | `engage_copier_kill_switch` | trade | destructive | Closes every copied position on every Follower of the copier, and stops new copies until it's lifted. The Master isn't touched. Safe to repeat. |
 | `lift_copier_kill_switch` | trade | destructive | The Master's next trades copy again. Nothing is reopened. |
@@ -343,9 +359,9 @@ for this reason. MT4 and cTrader are unchanged: MT4 ignores `type_filling`, and 
 
 ### Manage tools
 
-Need `manage` in the account's, hook's, webhook's, copier's or rule's workspace (`create_hook`,
-`create_webhook` and `create_copier`: the workspace they name; `create_rule`, `apply_rule_preset` and
-`clone_rules`: the accounts' workspace).
+Need `manage` in the account's, hook's, webhook's, copier's, rule's, Journal's or Hosted EA's workspace
+(`create_hook`, `create_webhook`, `create_copier`, `update_journal_day` and `create_ea_compile_url`: the
+workspace they act in; `create_rule`, `apply_rule_preset` and `clone_rules`: the accounts' workspace).
 
 | Tool | Scope | Marked | What it does |
 | --- | --- | --- | --- |
@@ -388,6 +404,18 @@ Need `manage` in the account's, hook's, webhook's, copier's or rule's workspace 
 | `delete_rule` | manage | destructive | Deletes a rule. Refused (`409 conflict`) while the rule holds a lock: lift the lock first. |
 | `clone_rules` | manage | changes | Copies one or more rules to other accounts in the workspace. Answers the rules made and any warnings. |
 | `apply_rule_preset` | manage | changes | Applies a preset pack to one or more accounts. Answers the rules made and any warnings. |
+| `update_journal_trade` | manage | changes | Updates a closed trade's review in the Journal (fields left out stay; `null` clears). Never places or changes trades at the broker. |
+| `update_journal_day` | manage | changes | Updates a day's premarket and debrief notes (up to 10,000 characters each; `null` clears) and ticks its daily routine items (`dr_...`). Never places or changes trades at the broker. |
+| `create_ea_compile_url` | manage | changes | Issues a 15-minute `compile_url` and bearer `grant`. POST MQL5 or MQL4 source there to get `diagnostics`, `analysis` and a link to the `.ex5` or `.ex4`. Attaches nothing and never trades. |
+| `get_hosted_ea_logs` | manage | read-only | Reads structured `experts` or `journal` log lines, oldest first, up to 300 lines (100 by default). Pass `current_run: true` after a restart. |
+| `create_ea_upload_url` | manage | changes | Issues 30-minute upload grants (`upload`, `url`, `expires_at` and per-file grants) for `expert`, `indicator` or `data_file` uploads (programs or one `data_file` per upload, never both). |
+| `attach_hosted_ea` | manage | changes | Attaches a scanned EA, indicators, `WebRequest` URLs and charts, and restarts the terminal. New charts default to `allow_trading: false` (observe mode). |
+| `replace_hosted_ea` | manage | destructive | Swaps an EA build in place, keeping its charts, inputs and trading switches, archives the outgoing build and restarts the terminal. Omit `urls` to keep current addresses; pass `[]` to clear. |
+| `rollback_hosted_ea` | manage | destructive | Restores an EA to a previous build in history (the most recent when `sha256` is omitted) and restarts the terminal. Restores the EA file only. |
+| `update_hosted_ea_urls` | manage | changes | Replaces the EA's `https://` `WebRequest` allow-list in place (up to 16 per EA, 32 per account). Restarts the terminal when changed. |
+| `update_hosted_ea_chart` | manage | destructive | With `chart`: edits the named fields (`inputs` merges unless `replace_inputs: true`) or removes the chart (`remove: true`). Without `chart`: adds a chart to `ea` (defaults `allow_trading: false`). Restarts the terminal. |
+| `control_hosted_ea` | manage | changes | Runs `pause`, `resume` or `restart`, or sets terminal-wide `auto_trading` (`true` or `false`). Pass exactly one of `action` or `auto_trading`. |
+| `hosted_ea_data_files` | manage | destructive | Works on `MQL5/Files` (or `MQL4/Files`): `list` (up to 200 files, depth 4), `read` (UTF-8/UTF-16 text up to 128 KiB), `commit` (writes a scanned `data_file` upload at `path`, no restart) or `delete`. |
 
 ### Safety
 
@@ -412,22 +440,35 @@ Need `manage` in the account's, hook's, webhook's, copier's or rule's workspace 
   manual lock; lift each rule's lock with `lift_rule_lock` (`confirm: true`), which suspends the rule until
   its next reset (or restarts Max drawdown from current equity) and reopens trading only if no other lock is
   held. `delete_rule` is refused while the rule holds a lock.
-- **Unknown arguments are refused.** Account, hook, webhook, copier and rule tools refuse an argument they
-  don't know, so a misspelt setting never passes as a change that wasn't asked for.
+- **Hosted EAs default to observe mode.** `attach_hosted_ea` and `update_hosted_ea_chart` (when adding a
+  chart) default `allow_trading` to `false`. Ask before setting `allow_trading: true`. Hosted EAs stopped by
+  the kill switch or a rule's lock stay stopped after it lifts, until you resume them with
+  `control_hosted_ea`.
+- **Hosted EA grants and download URLs are secrets.** Source and file bytes stay off MCP: source goes
+  straight to `compile_url`, and compiled binaries or data files go straight to `<url>/v1/files` with their
+  bearer grants. Treat those grants and `download_url` as secrets. No MCP tool can create a paid
+  subscription, open a checkout or charge a card.
+- **Journal tools never trade.** `update_journal_trade` and `update_journal_day` write only to the Trade
+  journal and never touch orders or positions at the broker. Notes are replaced whole when sent, so read
+  them first with `get_journal_trade` or `get_journal_day`. Setting `risk` excludes the trade from
+  `Verified R`.
+- **Unknown arguments are refused.** Account, hook, webhook, copier, rule, Journal and Hosted EA tools
+  refuse an argument they don't know, so a misspelt setting never passes as a change that wasn't asked for.
 
 ## Disconnect an app
 
-Each workspace's **AI apps** page, in the dashboard's sidebar under **Connect**, lists the connections into
-that workspace: each app, its host, who connected it, its scopes there and when it was last used. You can
-untick **Trade** or **Manage** on your own connections, and **Remove** takes the workspace out of a
+Each workspace's **AI apps** page, in the dashboard's sidebar under **Integrations**, lists the connections
+into that workspace: each app, its host, who connected it, its scopes there and when it was last used. You
+can untick **Trade** or **Manage** on your own connections, and **Remove** takes the workspace out of a
 connection. Owners and admins can remove the workspace from anyone's connection. Once its last workspace is
 out, the connection ends. Resetting your password ends every connection of yours.
 
 Every call reads the connection live, so a change takes effect on the app's next call, trading tools and
 the kill switch included. Ending a connection doesn't touch what it set up: hooks it made keep trading when
-alerts arrive, copiers it made keep copying, rules it made keep acting, and trades it placed stay open. To
-stop trading on an account at once, engage the [kill switch](https://docs.brokersocket.com/api/kill-switch)
-from the dashboard or the API, and remove the workspace from the connection too.
+alerts arrive, copiers it made keep copying, rules it made keep acting, Hosted EAs it attached keep running,
+and trades it placed stay open. To stop trading on an account at once, engage the
+[kill switch](https://docs.brokersocket.com/api/kill-switch) from the dashboard or the API, and remove the
+workspace from the connection too.
 
 ## What isn't available over MCP
 
@@ -435,6 +476,7 @@ from the dashboard or the API, and remove the workspace from the connection too.
 | --- | --- |
 | Connecting an account, or changing its password | `connect_account_link` gives you a link to the dashboard's connect dialog, filled in. The password never goes through the app. A cTrader account is connected there by signing in with cTrader ID. |
 | Removing an account | The dashboard |
+| Enabling or disabling Hosted EAs billing | The dashboard (managing EAs, builds, charts, logs and files works over MCP; file bytes go directly to the compile and upload URLs) |
 | Revealing a hook's URL or a webhook's secret again | The dashboard (it asks you to confirm it's you), or `rotate_hook_url` for a new URL |
 | Settling a request whose outcome is unknown | The dashboard |
 | API keys, members, invitations, workspace settings, billing, AI app connections | The dashboard: an app can't widen its own access |
