@@ -285,7 +285,7 @@ required `idempotency_key`: your own key for the request.
 | `close_position` | trade | destructive | `POST .../positions/{position}/close`, all of the position or part of it. On MT5, `type_filling` can be left out: see [filling on MT5](#filling-on-mt5). May answer what it [realised](#what-a-close-realised). |
 | `close_by` | trade | destructive | `POST .../positions/{position}/close-by`. May answer what it [realised](#what-a-close-realised). |
 | `close_all_positions` | trade | destructive | `POST .../positions/close-all`: closes every matching position, and leaves pending orders alone unless `cancel_pending` is true. Answers `closed`, `failed`, `remaining`, `flat` and `message`. See [closing everything](#closing-everything). |
-| `engage_kill_switch` | trade | destructive | `POST .../kill-switch`, safe to repeat. A `503 account_not_connected` still means engaged. |
+| `engage_kill_switch` | trade | destructive | `POST .../kill-switch`, safe to repeat. A `503 account_not_connected` still means engaged. `503 hosted_ea_not_stopped` means the opposite: the account's Hosted EAs couldn't be stopped, so the switch isn't engaged and nothing was closed. Engage it again shortly. |
 | `lift_kill_switch` | trade | destructive | `DELETE .../kill-switch`, safe to repeat. |
 | `engage_copier_kill_switch` | trade | destructive | Closes every copied position on every Follower of the copier, and stops new copies until it's lifted. The Master isn't touched. Safe to repeat. |
 | `lift_copier_kill_switch` | trade | destructive | The Master's next trades copy again. Nothing is reopened. |
@@ -441,15 +441,19 @@ workspace they act in; `create_rule`, `apply_rule_preset` and `clone_rules`: the
   its next reset (or restarts Max drawdown from current equity) and reopens trading only if no other lock is
   held. `delete_rule` is refused while the rule holds a lock.
 - **Hosted EAs default to observe mode.** `attach_hosted_ea` and `update_hosted_ea_chart` (when adding a
-  chart) default `allow_trading` to `false`. Ask before setting `allow_trading: true`.
+  chart) default `allow_trading` to `false`. Ask before setting `allow_trading: true`. Hosted EAs stopped by
+  the kill switch or a rule's lock stay stopped after it lifts, until you resume them with
+  `control_hosted_ea`.
 - **Hosted EA grants and download URLs are secrets.** Source and file bytes stay off MCP: source goes
   straight to `compile_url`, and compiled binaries or data files go straight to `<url>/v1/files` with their
   bearer grants. Treat those grants and `download_url` as secrets. No MCP tool can create a paid
   subscription, open a checkout or charge a card.
 - **Journal tools never trade.** `update_journal_trade` and `update_journal_day` write only to the Trade
-  journal and never touch orders or positions at the broker.
-- **Unknown arguments are refused.** Account, hook, webhook, copier and rule tools refuse an argument they
-  don't know, so a misspelt setting never passes as a change that wasn't asked for.
+  journal and never touch orders or positions at the broker. Notes are replaced whole when sent, so read
+  them first with `get_journal_trade` or `get_journal_day`. Setting `risk` excludes the trade from
+  `Verified R`.
+- **Unknown arguments are refused.** Account, hook, webhook, copier, rule, Journal and Hosted EA tools
+  refuse an argument they don't know, so a misspelt setting never passes as a change that wasn't asked for.
 
 ## Disconnect an app
 
