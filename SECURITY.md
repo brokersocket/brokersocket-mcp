@@ -5,4 +5,4 @@ To report a security problem with the Brokersocket MCP server, its sign-in or th
 issue for it.
 
 If you think an app has access it shouldn't, remove it first on the **AI apps** page of each workspace it
-connects to, in the dashboard's sidebar under **Connect**.
+connects to, in the dashboard's sidebar under **Integrations**.
