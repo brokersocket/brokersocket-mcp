@@ -3,7 +3,7 @@
   "name": "com.brokersocket/mcp",
   "title": "Brokersocket",
   "description": "Trade MT5, MT4 and cTrader accounts, with TradingView hooks, copiers, Rules, journal and Hosted EAs.",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "websiteUrl": "https://docs.brokersocket.com/mcp",
   "repository": {
     "url": "https://github.com/brokersocket/brokersocket-mcp",
