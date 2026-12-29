@@ -145,8 +145,8 @@ under **Customize** in Cursor's sidebar. Cursor's guide: [Model Context Protocol
 The approval page shows the app's name, marked **Unverified app** (any app can register itself), and the
 host its answers go to. Check that host before you allow anything.
 
-Below it is a grid: one row per workspace you're in, one column per scope the app asked for. Select the
-workspaces it may use and what it may do in each:
+Below it, each workspace you're in has its own list of the permissions the app asked for (Read, Trade
+and Manage), each with what it allows. Choose what the app may do in each workspace:
 
 | Scope | Lets the app, in that workspace | Who can allow it |
 | --- | --- | --- |
